@@ -1,0 +1,397 @@
+from fastapi import APIRouter, HTTPException, status
+from typing import List
+from ..models.schemas import EvaluacionCreate, EvaluacionResponse, NotaCreate, NotaResponse, EvaluacionHabilitarCreate, EvaluacionSubmitCreate
+from ..config.database import get_db
+from ..services.openai_service import corregir_evaluacion
+import json
+
+router = APIRouter(prefix="/evaluaciones", tags=["evaluaciones"])
+
+@router.post("/", response_model=EvaluacionResponse, status_code=status.HTTP_201_CREATED)
+def crear_evaluacion(evaluacion: EvaluacionCreate):
+    """Crear una nueva evaluación."""
+    with get_db() as conn:
+        cursor = conn.cursor()
+        try:
+            cursor.execute(
+                "INSERT INTO evaluacion (asignatura_id, nombre, fecha, hora) VALUES (%s, %s, %s, %s) RETURNING id",
+                (evaluacion.asignatura_id, evaluacion.nombre, evaluacion.fecha, evaluacion.hora)
+            )
+            evaluacion_id = cursor.fetchone()['id']
+            cursor.execute("SELECT * FROM evaluacion WHERE id = %s", (evaluacion_id,))
+            row = cursor.fetchone()
+            return dict(row)
+        except Exception as e:
+            raise HTTPException(status_code=400, detail=f"Error al crear evaluación: {str(e)}")
+
+@router.get("/", response_model=List[EvaluacionResponse])
+def listar_evaluaciones():
+    """Obtener todas las evaluaciones."""
+    with get_db() as conn:
+        cursor = conn.cursor()
+        cursor.execute("SELECT * FROM evaluacion ORDER BY fecha DESC, hora DESC")
+        rows = cursor.fetchall()
+        return [dict(row) for row in rows]
+
+@router.get("/{evaluacion_id}", response_model=EvaluacionResponse)
+def obtener_evaluacion(evaluacion_id: int):
+    """Obtener una evaluación por ID."""
+    with get_db() as conn:
+        cursor = conn.cursor()
+        cursor.execute("SELECT * FROM evaluacion WHERE id = %s", (evaluacion_id,))
+        row = cursor.fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="Evaluación no encontrada")
+        return dict(row)
+
+@router.get("/{evaluacion_id}/contenido")
+def obtener_contenido_evaluacion(evaluacion_id: int):
+    """Obtener el contenido completo de una evaluación (preguntas y respuestas correctas)."""
+    with get_db() as conn:
+        cursor = conn.cursor()
+        cursor.execute("SELECT id, nombre, fecha, hora, contenido, respuestas_correctas, asignatura_id FROM evaluacion WHERE id = %s", (evaluacion_id,))
+        row = cursor.fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="Evaluación no encontrada")
+        return dict(row)
+
+@router.put("/{evaluacion_id}/respuestas")
+def actualizar_respuestas_correctas(evaluacion_id: int, respuestas: dict):
+    """Actualizar las respuestas correctas de una evaluación."""
+    with get_db() as conn:
+        cursor = conn.cursor()
+        try:
+            # Verificar que la evaluación existe
+            cursor.execute("SELECT id FROM evaluacion WHERE id = %s", (evaluacion_id,))
+            if not cursor.fetchone():
+                raise HTTPException(status_code=404, detail="Evaluación no encontrada")
+
+            # Actualizar las respuestas correctas
+            cursor.execute(
+                "UPDATE evaluacion SET respuestas_correctas = %s WHERE id = %s",
+                (respuestas.get("respuestas_correctas", ""), evaluacion_id)
+            )
+
+            if cursor.rowcount == 0:
+                raise HTTPException(status_code=400, detail="No se pudo actualizar las respuestas")
+
+            conn.commit()
+
+            return {
+                "message": "Respuestas correctas actualizadas exitosamente",
+                "evaluacion_id": evaluacion_id
+            }
+        except HTTPException:
+            conn.rollback()
+            raise
+        except Exception as e:
+            conn.rollback()
+            raise HTTPException(status_code=400, detail=f"Error al actualizar respuestas: {str(e)}")
+
+@router.put("/{evaluacion_id}", response_model=EvaluacionResponse)
+def actualizar_evaluacion(evaluacion_id: int, evaluacion: EvaluacionCreate):
+    """Actualizar una evaluación."""
+    with get_db() as conn:
+        cursor = conn.cursor()
+        cursor.execute(
+            "UPDATE evaluacion SET nombre = %s, fecha = %s, hora = %s, asignatura_id = %s WHERE id = %s",
+            (evaluacion.nombre, evaluacion.fecha, evaluacion.hora, evaluacion.asignatura_id, evaluacion_id)
+        )
+        if cursor.rowcount == 0:
+            raise HTTPException(status_code=404, detail="Evaluación no encontrada")
+        cursor.execute("SELECT * FROM evaluacion WHERE id = %s", (evaluacion_id,))
+        row = cursor.fetchone()
+        return dict(row)
+
+@router.delete("/{evaluacion_id}", status_code=status.HTTP_204_NO_CONTENT)
+def eliminar_evaluacion(evaluacion_id: int):
+    """Eliminar una evaluación."""
+    with get_db() as conn:
+        cursor = conn.cursor()
+        cursor.execute("DELETE FROM evaluacion WHERE id = %s", (evaluacion_id,))
+        if cursor.rowcount == 0:
+            raise HTTPException(status_code=404, detail="Evaluación no encontrada")
+
+@router.post("/{evaluacion_id}/notas", status_code=status.HTTP_201_CREATED)
+def registrar_nota(evaluacion_id: int, nota: NotaCreate):
+    """Registrar la nota de un alumno en una evaluación."""
+    with get_db() as conn:
+        cursor = conn.cursor()
+        try:
+            cursor.execute(
+                "INSERT INTO alumno_evaluacion (alumno_id, evaluacion_id, nota) VALUES (%s, %s, %s)",
+                (nota.alumno_id, evaluacion_id, nota.nota)
+            )
+            return {"message": "Nota registrada exitosamente"}
+        except Exception as e:
+            raise HTTPException(status_code=400, detail=f"Error al registrar nota: {str(e)}")
+
+@router.put("/{evaluacion_id}/notas/{alumno_id}")
+def actualizar_nota(evaluacion_id: int, alumno_id: int, nota: NotaCreate):
+    """Actualizar la nota de un alumno en una evaluación."""
+    with get_db() as conn:
+        cursor = conn.cursor()
+        cursor.execute(
+            "UPDATE alumno_evaluacion SET nota = %s WHERE alumno_id = %s AND evaluacion_id = %s",
+            (nota.nota, alumno_id, evaluacion_id)
+        )
+        if cursor.rowcount == 0:
+            raise HTTPException(status_code=404, detail="Nota no encontrada")
+        return {"message": "Nota actualizada exitosamente"}
+
+@router.get("/{evaluacion_id}/notas")
+def listar_notas_evaluacion(evaluacion_id: int):
+    """Obtener todas las notas de una evaluación."""
+    with get_db() as conn:
+        cursor = conn.cursor()
+        cursor.execute("""
+            SELECT a.id, a.nombre, a.correo, ae.nota
+            FROM alumno_evaluacion ae
+            INNER JOIN alumno a ON ae.alumno_id = a.id
+            WHERE ae.evaluacion_id = %s
+            ORDER BY a.nombre
+        """, (evaluacion_id,))
+        rows = cursor.fetchall()
+        return [dict(row) for row in rows]
+
+@router.get("/{evaluacion_id}/alumnos")
+def listar_alumnos_evaluacion(evaluacion_id: int):
+    """Obtener todos los alumnos de una evaluación con su estado (completada o no)."""
+    with get_db() as conn:
+        cursor = conn.cursor()
+
+        # Primero obtenemos la asignatura de la evaluación
+        cursor.execute("SELECT asignatura_id FROM evaluacion WHERE id = %s", (evaluacion_id,))
+        evaluacion = cursor.fetchone()
+        if not evaluacion:
+            raise HTTPException(status_code=404, detail="Evaluación no encontrada")
+
+        asignatura_id = evaluacion['asignatura_id']
+
+        # Obtenemos todos los alumnos de la asignatura con su estado en la evaluación
+        cursor.execute("""
+            SELECT
+                a.id,
+                a.nombre,
+                a.correo,
+                ae.nota,
+                CASE
+                    WHEN ae.nota IS NOT NULL THEN 1
+                    ELSE 0
+                END as completada
+            FROM alumno a
+            INNER JOIN alumno_asignatura aa ON a.id = aa.alumno_id
+            LEFT JOIN alumno_evaluacion ae ON a.id = ae.alumno_id AND ae.evaluacion_id = %s
+            WHERE aa.asignatura_id = %s
+            ORDER BY a.nombre
+        """, (evaluacion_id, asignatura_id))
+        rows = cursor.fetchall()
+        return [dict(row) for row in rows]
+
+@router.post("/habilitar", status_code=status.HTTP_201_CREATED)
+def habilitar_evaluacion(evaluacion: EvaluacionHabilitarCreate):
+    """
+    Habilitar una nueva evaluación:
+    1. Crea la evaluación con su contenido y respuestas correctas
+    2. Asigna la evaluación a todos los alumnos de la asignatura
+    """
+    with get_db() as conn:
+        cursor = conn.cursor()
+        try:
+            # 1. Crear la evaluación con contenido y respuestas correctas
+            cursor.execute(
+                "INSERT INTO evaluacion (asignatura_id, nombre, fecha, hora, contenido, respuestas_correctas) VALUES (%s, %s, %s, %s, %s, %s) RETURNING id",
+                (evaluacion.asignatura_id, evaluacion.nombre, evaluacion.fecha, evaluacion.hora, evaluacion.contenido, evaluacion.respuestas_correctas)
+            )
+            evaluacion_id = cursor.fetchone()['id']
+
+            # 2. Obtener todos los alumnos de la asignatura
+            cursor.execute("""
+                SELECT alumno_id
+                FROM alumno_asignatura
+                WHERE asignatura_id = %s
+            """, (evaluacion.asignatura_id,))
+            alumnos = cursor.fetchall()
+
+            # 3. Asignar la evaluación a cada alumno (sin nota, completada=0)
+            for alumno in alumnos:
+                cursor.execute(
+                    "INSERT INTO alumno_evaluacion (alumno_id, evaluacion_id, nota, completada) VALUES (%s, %s, NULL, 0)",
+                    (alumno['alumno_id'], evaluacion_id)
+                )
+
+            conn.commit()
+
+            # 4. Devolver la evaluación creada
+            cursor.execute("SELECT * FROM evaluacion WHERE id = %s", (evaluacion_id,))
+            row = cursor.fetchone()
+
+            return {
+                "message": "Evaluación habilitada exitosamente",
+                "evaluacion_id": evaluacion_id,
+                "alumnos_asignados": len(alumnos),
+                "evaluacion": dict(row)
+            }
+        except Exception as e:
+            conn.rollback()
+            raise HTTPException(status_code=400, detail=f"Error al habilitar evaluación: {str(e)}")
+
+@router.get("/{evaluacion_id}/reporte/{alumno_id}")
+def obtener_reporte_evaluacion(evaluacion_id: int, alumno_id: int):
+    """
+    Obtener el reporte completo de retroalimentación de una evaluación para un alumno.
+    """
+    with get_db() as conn:
+        cursor = conn.cursor()
+        try:
+            # Obtener el reporte de la evaluación
+            cursor.execute("""
+                SELECT
+                    ae.nota,
+                    ae.retroalimentacion,
+                    ae.respuestas,
+                    e.nombre as evaluacion_nombre,
+                    e.fecha,
+                    e.hora,
+                    a.nombre as alumno_nombre
+                FROM alumno_evaluacion ae
+                INNER JOIN evaluacion e ON ae.evaluacion_id = e.id
+                INNER JOIN alumno a ON ae.alumno_id = a.id
+                WHERE ae.evaluacion_id = %s AND ae.alumno_id = %s
+            """, (evaluacion_id, alumno_id))
+
+            row = cursor.fetchone()
+
+            if not row:
+                raise HTTPException(status_code=404, detail="Reporte no encontrado")
+
+            # Parsear el JSON de retroalimentación
+            try:
+                reporte = json.loads(row['retroalimentacion']) if row['retroalimentacion'] else {}
+            except:
+                reporte = {
+                    "retroalimentacion_general": row['retroalimentacion'] or "No disponible"
+                }
+
+            return {
+                "evaluacion_id": evaluacion_id,
+                "alumno_id": alumno_id,
+                "evaluacion_nombre": row['evaluacion_nombre'],
+                "alumno_nombre": row['alumno_nombre'],
+                "fecha": row['fecha'],
+                "hora": row['hora'],
+                "nota": row['nota'],
+                "respuestas_alumno": row['respuestas'],
+                "reporte": reporte
+            }
+        except HTTPException:
+            raise
+        except Exception as e:
+            raise HTTPException(status_code=400, detail=f"Error al obtener reporte: {str(e)}")
+
+@router.post("/submit", status_code=status.HTTP_200_OK)
+def enviar_respuestas_evaluacion(submission: EvaluacionSubmitCreate):
+    """
+    Enviar respuestas de una evaluación:
+    1. Guarda las respuestas del alumno
+    2. Calcula la nota (temporalmente asigna una nota aleatoria entre 4.0 y 7.0)
+    3. Marca la evaluación como completada
+    """
+    with get_db() as conn:
+        cursor = conn.cursor()
+        try:
+            # Verificar que la evaluación existe
+            cursor.execute("SELECT id FROM evaluacion WHERE id = %s", (submission.evaluacion_id,))
+            if not cursor.fetchone():
+                raise HTTPException(status_code=404, detail="Evaluación no encontrada")
+
+            # Verificar que el alumno está asignado a esta evaluación
+            cursor.execute(
+                "SELECT alumno_id FROM alumno_evaluacion WHERE alumno_id = %s AND evaluacion_id = %s",
+                (submission.alumno_id, submission.evaluacion_id)
+            )
+            if not cursor.fetchone():
+                raise HTTPException(status_code=404, detail="El alumno no está asignado a esta evaluación")
+
+            # Obtener el contenido y respuestas correctas de la evaluación
+            cursor.execute(
+                "SELECT contenido, respuestas_correctas FROM evaluacion WHERE id = %s",
+                (submission.evaluacion_id,)
+            )
+            evaluacion_data = cursor.fetchone()
+
+            if not evaluacion_data or not evaluacion_data['respuestas_correctas']:
+                raise HTTPException(
+                    status_code=400,
+                    detail="La evaluación no tiene pauta de respuestas correctas configurada"
+                )
+
+            contenido_evaluacion = evaluacion_data['contenido'] or ""
+            respuestas_correctas = evaluacion_data['respuestas_correctas']
+
+            # Corregir evaluación con OpenAI
+            try:
+                resultado_correccion = corregir_evaluacion(
+                    contenido_evaluacion=contenido_evaluacion,
+                    respuestas_correctas=respuestas_correctas,
+                    respuestas_alumno=submission.respuestas
+                )
+
+                nota_calculada = resultado_correccion["nota"]
+                # Guardar todo el reporte como JSON
+                reporte_completo = json.dumps(resultado_correccion, ensure_ascii=False)
+
+            except Exception as e:
+                # Si falla OpenAI, asignar nota 1.0 y marcar para corrección manual
+                print(f"Error en corrección con OpenAI: {str(e)}")
+                nota_calculada = 1.0
+                retroalimentacion_simple = (
+                    "⚠️ ERROR EN CORRECCIÓN AUTOMÁTICA\n\n"
+                    "La corrección automática no estuvo disponible temporalmente. "
+                    "Esta evaluación ha sido marcada para corrección manual por el profesor.\n\n"
+                    "Se asignó nota 1.0 temporalmente. El profesor revisará y actualizará tu nota.\n\n"
+                    f"Detalles técnicos del error: {str(e)}"
+                )
+
+                # Crear reporte de fallback con información del error
+                reporte_completo = json.dumps({
+                    "nota": nota_calculada,
+                    "puntaje_porcentaje": 0,
+                    "total_preguntas": None,
+                    "preguntas_respondidas": None,
+                    "preguntas_correctas": None,
+                    "fortalezas": [],
+                    "areas_mejora": ["Requiere corrección manual del profesor"],
+                    "patrones_errores": [],
+                    "progreso_observado": "Corrección automática fallida - Pendiente de revisión manual",
+                    "recomendaciones_estudio": ["Espera la corrección manual del profesor"],
+                    "ejercicios_recomendados": [],
+                    "retroalimentacion_general": retroalimentacion_simple,
+                    "error_correccion": True,
+                    "error_mensaje": str(e)
+                }, ensure_ascii=False)
+
+            # Actualizar el registro de alumno_evaluacion con la nota, reporte completo y marcar como completada
+            cursor.execute("""
+                UPDATE alumno_evaluacion
+                SET nota = %s, completada = 1, respuestas = %s, retroalimentacion = %s
+                WHERE alumno_id = %s AND evaluacion_id = %s
+            """, (nota_calculada, submission.respuestas, reporte_completo, submission.alumno_id, submission.evaluacion_id))
+
+            if cursor.rowcount == 0:
+                raise HTTPException(status_code=400, detail="No se pudo actualizar la evaluación")
+
+            conn.commit()
+
+            return {
+                "message": "Evaluación enviada exitosamente",
+                "nota": nota_calculada,
+                "evaluacion_id": submission.evaluacion_id,
+                "alumno_id": submission.alumno_id
+            }
+        except HTTPException:
+            conn.rollback()
+            raise
+        except Exception as e:
+            conn.rollback()
+            raise HTTPException(status_code=400, detail=f"Error al enviar evaluación: {str(e)}")

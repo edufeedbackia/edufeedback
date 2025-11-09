@@ -1,0 +1,151 @@
+from pydantic import BaseModel, EmailStr, Field, field_serializer
+from typing import Optional, Literal
+from datetime import datetime
+
+# Modelos de Usuario
+class UsuarioBase(BaseModel):
+    email: EmailStr
+    rol: Literal['profesor', 'alumno', 'admin']
+
+class UsuarioCreate(UsuarioBase):
+    password: str
+
+class UsuarioResponse(UsuarioBase):
+    id: int
+    creado_en: datetime
+
+    @field_serializer('creado_en')
+    def serialize_datetime(self, dt: datetime, _info):
+        return dt.isoformat() if dt else None
+
+    class Config:
+        from_attributes = True
+
+# Modelos de Profesor
+class ProfesorBase(BaseModel):
+    nombre: str
+    correo: EmailStr
+
+class ProfesorCreate(ProfesorBase):
+    usuario_id: Optional[int] = None
+
+class ProfesorResponse(ProfesorBase):
+    id: int
+    usuario_id: Optional[int] = None
+
+    class Config:
+        from_attributes = True
+
+# Modelos de Alumno
+class AlumnoBase(BaseModel):
+    nombre: str
+    correo: EmailStr
+    malla: str
+
+class AlumnoCreate(AlumnoBase):
+    usuario_id: Optional[int] = None
+
+class AlumnoResponse(AlumnoBase):
+    id: int
+    usuario_id: Optional[int] = None
+
+    class Config:
+        from_attributes = True
+
+# Modelos de Asignatura
+class AsignaturaBase(BaseModel):
+    nombre: str
+    codigo: Optional[str] = None
+    descripcion: Optional[str] = None
+    seccion: Optional[str] = None
+    carrera: Optional[str] = None
+
+class AsignaturaCreate(AsignaturaBase):
+    pass
+
+class AsignaturaCreateComplete(AsignaturaBase):
+    correos_alumnos: Optional[str] = None  # Lista de correos separados por comas
+
+class AsignaturaResponse(AsignaturaBase):
+    id: int
+
+    class Config:
+        from_attributes = True
+
+# Modelos de Evaluación
+class EvaluacionBase(BaseModel):
+    nombre: str
+    fecha: str  # YYYY-MM-DD
+    hora: str   # HH:MM:SS
+
+class EvaluacionCreate(EvaluacionBase):
+    asignatura_id: int
+    contenido: Optional[str] = None  # Contenido/preguntas de la evaluación
+
+class EvaluacionResponse(EvaluacionBase):
+    id: int
+    asignatura_id: int
+    contenido: Optional[str] = None
+    respuestas_correctas: Optional[str] = None
+
+    class Config:
+        from_attributes = True
+
+class EvaluacionHabilitarCreate(BaseModel):
+    nombre: str
+    fecha: str  # YYYY-MM-DD
+    hora: str   # HH:MM:SS
+    asignatura_id: int
+    contenido: str  # Contenido/preguntas de la evaluación
+    respuestas_correctas: str  # Respuestas correctas de la evaluación
+
+class EvaluacionSubmitCreate(BaseModel):
+    alumno_id: int
+    evaluacion_id: int
+    respuestas: str  # JSON string con las respuestas del alumno
+
+# Modelos de Nota
+class NotaBase(BaseModel):
+    nota: float = Field(..., ge=1.0, le=7.0)
+
+class NotaCreate(NotaBase):
+    alumno_id: int
+    evaluacion_id: int
+
+class NotaResponse(NotaBase):
+    alumno_id: int
+    evaluacion_id: int
+
+    class Config:
+        from_attributes = True
+
+# Modelos de Relaciones
+class ProfesorAsignaturaCreate(BaseModel):
+    profesor_id: int
+    asignatura_id: int
+
+class AlumnoAsignaturaCreate(BaseModel):
+    alumno_id: int
+    asignatura_id: int
+    anio: Optional[int] = None
+    periodo: Optional[str] = None
+
+class AlumnoAsignaturaResponse(BaseModel):
+    alumno_id: int
+    asignatura_id: int
+    anio: Optional[int] = None
+    periodo: Optional[str] = None
+
+    class Config:
+        from_attributes = True
+
+# Modelos de Autenticación
+class LoginRequest(BaseModel):
+    email: EmailStr
+    password: str
+
+class LoginResponse(BaseModel):
+    success: bool
+    rol: Optional[Literal['profesor', 'alumno', 'admin']] = None
+    redirect_url: Optional[str] = None
+    message: Optional[str] = None

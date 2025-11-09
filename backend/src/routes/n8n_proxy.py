@@ -1,0 +1,46 @@
+from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel
+import httpx
+
+router = APIRouter(prefix="/n8n", tags=["n8n"])
+
+class ChatMessage(BaseModel):
+    sessionId: str
+    chatInput: str
+
+@router.post("/chat")
+async def chat_proxy(message: ChatMessage):
+    """
+    Proxy endpoint para el webhook de n8n.
+    Esto evita problemas de CORS haciendo el request desde el servidor.
+    """
+    n8n_webhook_url = "https://monocorp.app.n8n.cloud/webhook/f6062e9c-550f-477e-b48a-c004e38b795d/chat"
+
+    try:
+        async with httpx.AsyncClient(timeout=30.0) as client:
+            response = await client.post(
+                n8n_webhook_url,
+                json={
+                    "sessionId": message.sessionId,
+                    "chatInput": message.chatInput
+                }
+            )
+
+            if response.status_code != 200:
+                raise HTTPException(
+                    status_code=response.status_code,
+                    detail=f"Error from n8n: {response.text}"
+                )
+
+            return response.json()
+
+    except httpx.TimeoutException:
+        raise HTTPException(
+            status_code=504,
+            detail="Timeout al comunicarse con n8n"
+        )
+    except Exception as e:
+        raise HTTPException(
+            status_code=500,
+            detail=f"Error al comunicarse con n8n: {str(e)}"
+        )
