@@ -5,20 +5,53 @@ import { useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import Image from "next/image"
 import { Header } from "@/components/header"
+import { config } from "@/lib/config"
 
 export default function LoginPage() {
-  const [role, setRole] = useState("profesor")
+  const [email, setEmail] = useState("")
+  const [password, setPassword] = useState("")
+  const [isLoading, setIsLoading] = useState(false)
+  const [error, setError] = useState("")
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    console.log(`[v0] Login submitted as ${role}, redirecting...`)
-    if (role === "profesor") {
-      window.location.href = "/asignaturas"
-    } else {
-      window.location.href = "/alumno"
+    setIsLoading(true)
+    setError("")
+
+    try {
+      // Llamada al backend para validar credenciales y obtener rol
+      const response = await fetch(`${config.apiUrl}/auth/login`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          email: email,
+          password: password,
+        }),
+      })
+
+      const data = await response.json()
+
+      if (data.success) {
+        // Guardar email y rol en localStorage para usar en otras páginas
+        localStorage.setItem("userEmail", email)
+        localStorage.setItem("userRole", data.rol)
+
+        // Redirigir según el rol devuelto por el backend
+        console.log(`Login exitoso. Rol: ${data.rol}`)
+        window.location.href = data.redirect_url
+      } else {
+        // Mostrar mensaje de error devuelto por el backend
+        setError(data.message || "Error al iniciar sesión")
+      }
+    } catch (err) {
+      console.error("Error al conectar con el backend:", err)
+      setError("Error de conexión. Por favor, verifica que el servidor esté en ejecución.")
+    } finally {
+      setIsLoading(false)
     }
   }
 
@@ -50,23 +83,11 @@ export default function LoginPage() {
             </div>
 
             <form className="space-y-5" onSubmit={handleSubmit}>
-              <div className="space-y-3">
-                <Label className="text-slate-700 font-medium">Tipo de usuario:</Label>
-                <RadioGroup value={role} onValueChange={setRole} className="flex gap-6">
-                  <div className="flex items-center space-x-2">
-                    <RadioGroupItem value="profesor" id="profesor" />
-                    <Label htmlFor="profesor" className="text-slate-600">
-                      Profesor
-                    </Label>
-                  </div>
-                  <div className="flex items-center space-x-2">
-                    <RadioGroupItem value="alumno" id="alumno" />
-                    <Label htmlFor="alumno" className="text-slate-600">
-                      Alumno
-                    </Label>
-                  </div>
-                </RadioGroup>
-              </div>
+              {error && (
+                <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg">
+                  {error}
+                </div>
+              )}
 
               <div className="space-y-2">
                 <Label htmlFor="email" className="text-slate-700 font-medium">
@@ -75,9 +96,12 @@ export default function LoginPage() {
                 <Input
                   id="email"
                   type="email"
-                  placeholder="correo@uv.cl"
+                  placeholder="Ingrese su correo"
                   className="h-12 border-slate-400 rounded-lg text-slate-600 placeholder:text-slate-400"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
                   required
+                  disabled={isLoading}
                 />
               </div>
 
@@ -90,16 +114,20 @@ export default function LoginPage() {
                   type="password"
                   placeholder="********"
                   className="h-12 border-slate-400 rounded-lg text-slate-600 placeholder:text-slate-400"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
                   required
+                  disabled={isLoading}
                 />
               </div>
 
               <div className="pt-4">
                 <Button
                   type="submit"
-                  className="w-full h-12 bg-slate-600 hover:bg-slate-700 text-white font-medium rounded-lg"
+                  className="w-full h-12 bg-slate-600 hover:bg-slate-700 text-white font-medium rounded-lg disabled:opacity-50 disabled:cursor-not-allowed"
+                  disabled={isLoading}
                 >
-                  Iniciar Sesión
+                  {isLoading ? "Iniciando sesión..." : "Iniciar Sesión"}
                 </Button>
               </div>
             </form>
@@ -110,7 +138,7 @@ export default function LoginPage() {
       {/* Footer */}
       <footer className="bg-slate-700 py-4">
         <div className="text-center">
-          <p className="text-slate-300 italic">Footer</p>
+          <p className="text-slate-300 italic">Universidad de Valparaíso</p>
         </div>
       </footer>
     </div>

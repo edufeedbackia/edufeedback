@@ -123,3 +123,61 @@
     @apply bg-background text-foreground;
   }
 }
+
+/* Estilos para fórmulas matemáticas */
+.math-content {
+  line-height: 1.8;
+}
+
+.math-block {
+  display: block;
+  margin: 1rem 0;
+  padding: 0.75rem;
+  text-align: center;
+  font-size: 1.1em;
+  background-color: rgba(0, 0, 0, 0.02);
+  border-radius: 0.375rem;
+  overflow-x: auto;
+}
+
+.math-inline {
+  display: inline;
+  padding: 0 0.25rem;
+  font-style: italic;
+}
+
+.fraction {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  vertical-align: middle;
+  margin: 0 0.25rem;
+}
+
+.fraction .numerator {
+  display: block;
+  border-bottom: 1px solid currentColor;
+  padding-bottom: 0.125rem;
+  margin-bottom: 0.125rem;
+}
+
+.fraction .denominator {
+  display: block;
+  padding-top: 0.125rem;
+}
+
+.root {
+  display: inline-flex;
+  align-items: baseline;
+  position: relative;
+}
+
+.root-index {
+  font-size: 0.7em;
+  margin-right: 0.1rem;
+}
+
+.root-content {
+  border-top: 1px solid currentColor;
+  padding: 0 0.25rem;
+}

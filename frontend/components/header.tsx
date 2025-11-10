@@ -19,21 +19,21 @@ export function Header({ showUserIcon = true }: HeaderProps) {
   }
 
   return (
-    <header className="bg-slate-700 px-8 py-4">
+    <header className="px-8 py-4" style={{ backgroundColor: '#324C6E' }}>
       <div className="flex justify-between items-center">
         <div className="flex items-center gap-8">
-          <div className="bg-white p-2 rounded">
+          <div className="p-2 rounded" style={{ backgroundColor: '#324C6E' }}>
             <Image
-              src="https://uv.cl/images/descargas-corporativas/uv_logo_alta_rgba_azul-2023.png"
+              src="/images/logo_uv.png"
               alt="Universidad de Valparaíso"
               width={100}
               height={50}
               className="object-contain"
             />
           </div>
-          <div className="bg-white p-2 rounded">
+          <div className="p-2 rounded" style={{ backgroundColor: '#324C6E' }}>
             <Image
-              src="https://hebbkx1anhila5yf.public.blob.vercel-storage.com/design-mode-images/color_MinEducacion-s4rH6qVQcHE5LXerQQDVidxrPJI690.png"
+              src="/images/design-mode/color_MinEducacion.png"
               alt="Ministerio de Educación"
               width={100}
               height={50}
@@ -48,7 +48,7 @@ export function Header({ showUserIcon = true }: HeaderProps) {
               onClick={() => setShowDropdown(!showDropdown)}
               className="bg-white rounded-full p-2 hover:bg-gray-100 transition-colors"
             >
-              <User className="w-6 h-6 text-slate-700" />
+              <User className="w-6 h-6" style={{ color: '#324C6E' }} />
             </button>
 
             {showDropdown && (

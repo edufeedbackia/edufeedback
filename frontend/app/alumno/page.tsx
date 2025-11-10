@@ -1,29 +1,70 @@
 "use client"
 import { useRouter } from "next/navigation"
+import { useEffect, useState } from "react"
 import { Header } from "@/components/header"
 import { Card, CardContent } from "@/components/ui/card"
+import { config } from "@/lib/config"
+
+interface Asignatura {
+  id: number
+  nombre: string
+  codigo: string | null
+  descripcion: string | null
+  seccion: string | null
+  carrera: string | null
+}
+
+interface EvaluacionPendiente {
+  evaluacion_id: number
+  evaluacion_nombre: string
+  fecha: string
+  hora: string
+  asignatura_id: number
+  asignatura_nombre: string
+}
 
 export default function AlumnoPage() {
   const router = useRouter()
+  const [asignaturas, setAsignaturas] = useState<Asignatura[]>([])
+  const [evaluacionesPendientes, setEvaluacionesPendientes] = useState<EvaluacionPendiente[]>([])
+  const [loading, setLoading] = useState(true)
 
-  const asignaturas = Array.from({ length: 12 }, (_, i) => ({
-    id: i + 1,
-    nombre: "Nombre Asignatura",
-    seccion: "S1",
-    carrera: "Carrera",
-  }))
+  useEffect(() => {
+    const fetchData = async () => {
+      try {
+        // Por ahora usamos el correo hardcodeado
+        // En producción, esto vendría del contexto de autenticación
+        const correo = "alumno.test@estudiantes.uv.cl"
 
-  const proximasEvaluaciones = [
-    "Asignatura - Evaluación dd/mm/aaaa hh:mm",
-    "Asignatura - Evaluación dd/mm/aaaa hh:mm",
-    "Asignatura - Evaluación dd/mm/aaaa hh:mm",
-    "Asignatura - Evaluación dd/mm/aaaa hh:mm",
-    "Asignatura - Evaluación dd/mm/aaaa hh:mm",
-    "Asignatura - Evaluación dd/mm/aaaa hh:mm",
-    "Asignatura - Evaluación dd/mm/aaaa hh:mm",
-    "Asignatura - Evaluación dd/mm/aaaa hh:mm",
-    "Asignatura - Evaluación dd/mm/aaaa hh:mm",
-  ]
+        // Primero obtenemos el ID del alumno por correo
+        const alumnoRes = await fetch(`${config.apiUrl}/alumnos/correo/${encodeURIComponent(correo)}`)
+
+        if (alumnoRes.ok) {
+          const alumnoData = await alumnoRes.json()
+
+          // Obtenemos las asignaturas del alumno
+          const asignaturasRes = await fetch(`${config.apiUrl}/alumnos/${alumnoData.id}/asignaturas`)
+          if (asignaturasRes.ok) {
+            const asignaturasData = await asignaturasRes.json()
+            setAsignaturas(asignaturasData)
+          }
+
+          // Obtenemos las evaluaciones pendientes
+          const evaluacionesRes = await fetch(`${config.apiUrl}/alumnos/${alumnoData.id}/evaluaciones/pendientes`)
+          if (evaluacionesRes.ok) {
+            const evaluacionesData = await evaluacionesRes.json()
+            setEvaluacionesPendientes(evaluacionesData)
+          }
+        }
+      } catch (error) {
+        console.error("Error al cargar datos:", error)
+      } finally {
+        setLoading(false)
+      }
+    }
+
+    fetchData()
+  }, [])
 
   const notificaciones = [
     "Asignatura - Evaluación Reporte Disponible",
@@ -35,6 +76,17 @@ export default function AlumnoPage() {
     "Asignatura - Evaluación",
   ]
 
+  if (loading) {
+    return (
+      <div className="min-h-screen flex flex-col bg-gray-50">
+        <Header />
+        <div className="flex-1 flex items-center justify-center">
+          <p className="text-slate-600">Cargando asignaturas...</p>
+        </div>
+      </div>
+    )
+  }
+
   return (
     <div className="min-h-screen flex flex-col bg-gray-50">
       <Header />
@@ -45,29 +97,34 @@ export default function AlumnoPage() {
             <div className="lg:col-span-3">
               <h1 className="text-3xl font-bold text-slate-700 mb-6">Asignaturas</h1>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-                {asignaturas.map((asignatura) => (
-                  <Card
-                    key={asignatura.id}
-                    className="bg-gradient-to-br from-slate-700 to-slate-800 text-white border-0 hover:from-slate-600 hover:to-slate-700 transition-all cursor-pointer"
-                    onClick={() => router.push(`/alumno/asignaturas/${asignatura.id}`)}
-                  >
-                    <CardContent className="p-6 relative overflow-hidden">
-                      <div className="absolute inset-0 opacity-10">
-                        <div className="absolute top-0 right-0 w-20 h-20 border-2 border-white transform rotate-45 translate-x-10 -translate-y-10"></div>
-                        <div className="absolute bottom-0 left-0 w-16 h-16 border-2 border-white transform rotate-45 -translate-x-8 translate-y-8"></div>
-                        <div className="absolute top-1/2 left-1/2 w-12 h-12 border border-white transform rotate-45 -translate-x-6 -translate-y-6"></div>
-                      </div>
-
-                      <div className="relative z-10">
-                        <h3 className="text-lg font-semibold mb-2">{asignatura.nombre}</h3>
-                        <p className="text-sm opacity-90 mb-1">Sección: {asignatura.seccion}</p>
-                        <p className="text-sm opacity-90">{asignatura.carrera}</p>
-                      </div>
-                    </CardContent>
-                  </Card>
-                ))}
-              </div>
+              {asignaturas.length === 0 ? (
+                <div className="text-center py-12">
+                  <p className="text-slate-600 text-lg">No estás inscrito en ninguna asignatura</p>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+                  {asignaturas.map((asignatura) => (
+                    <Card
+                      key={asignatura.id}
+                      className="text-white border-0 hover:opacity-90 transition-opacity cursor-pointer overflow-hidden"
+                      onClick={() => router.push(`/alumno/asignaturas/${asignatura.id}`)}
+                      style={{
+                        backgroundImage: 'url(/images/card-background.png)',
+                        backgroundSize: 'cover',
+                        backgroundPosition: 'center',
+                      }}
+                    >
+                      <CardContent className="p-6 relative">
+                        <div className="relative z-10">
+                          <h3 className="text-lg font-semibold mb-2">{asignatura.nombre}</h3>
+                          <p className="text-sm opacity-90 mb-1">Sección: {asignatura.seccion || 'N/A'}</p>
+                          <p className="text-sm opacity-90">{asignatura.carrera || 'N/A'}</p>
+                        </div>
+                      </CardContent>
+                    </Card>
+                  ))}
+                </div>
+              )}
             </div>
 
             <div className="lg:col-span-1 space-y-6">
@@ -77,11 +134,17 @@ export default function AlumnoPage() {
                 <CardContent className="p-4">
                   <h3 className="text-lg font-semibold mb-4">Próximas Evaluaciones</h3>
                   <div className="space-y-2">
-                    {proximasEvaluaciones.map((evaluacion, index) => (
-                      <div key={index} className="text-sm opacity-90 py-1">
-                        {evaluacion}
+                    {evaluacionesPendientes.length === 0 ? (
+                      <div className="text-sm opacity-90 py-1">
+                        No hay evaluaciones pendientes
                       </div>
-                    ))}
+                    ) : (
+                      evaluacionesPendientes.map((evaluacion) => (
+                        <div key={evaluacion.evaluacion_id} className="text-sm opacity-90 py-1">
+                          {evaluacion.asignatura_nombre} - {evaluacion.evaluacion_nombre} - {evaluacion.fecha}
+                        </div>
+                      ))
+                    )}
                   </div>
                 </CardContent>
               </Card>

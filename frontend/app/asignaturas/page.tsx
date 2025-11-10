@@ -1,35 +1,25 @@
 "use client"
 
-import { useState } from "react"
+import { useState, useEffect } from "react"
 import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { Header } from "@/components/header"
 import { X, HelpCircle } from "lucide-react"
+import { config } from "@/lib/config"
 
-// Datos de ejemplo para las asignaturas
-const asignaturas = [
-  { id: 1, nombre: "Matemáticas I", seccion: "S1", carrera: "Ingeniería Civil" },
-  { id: 2, nombre: "Física General", seccion: "S2", carrera: "Ingeniería Civil" },
-  { id: 3, nombre: "Química Orgánica", seccion: "S1", carrera: "Química y Farmacia" },
-  { id: 4, nombre: "Historia de Chile", seccion: "S3", carrera: "Pedagogía en Historia" },
-  { id: 5, nombre: "Anatomía Humana", seccion: "S1", carrera: "Medicina" },
-  { id: 6, nombre: "Programación I", seccion: "S2", carrera: "Ingeniería Informática" },
-  { id: 7, nombre: "Microeconomía", seccion: "S1", carrera: "Ingeniería Comercial" },
-  { id: 8, nombre: "Literatura Española", seccion: "S2", carrera: "Pedagogía en Castellano" },
-  { id: 9, nombre: "Cálculo Diferencial", seccion: "S1", carrera: "Ingeniería Civil" },
-  { id: 10, nombre: "Biología Celular", seccion: "S3", carrera: "Biología Marina" },
-  { id: 11, nombre: "Derecho Civil", seccion: "S1", carrera: "Derecho" },
-  { id: 12, nombre: "Psicología General", seccion: "S2", carrera: "Psicología" },
-  { id: 13, nombre: "Estadística I", seccion: "S1", carrera: "Ingeniería Comercial" },
-  { id: 14, nombre: "Inglés Técnico", seccion: "S3", carrera: "Ingeniería Informática" },
-  { id: 15, nombre: "Filosofía", seccion: "S1", carrera: "Pedagogía en Filosofía" },
-  { id: 16, nombre: "Termodinámica", seccion: "S2", carrera: "Ingeniería Mecánica" },
-]
+interface Asignatura {
+  id: number
+  nombre: string
+  seccion: string | null
+  carrera: string | null
+}
 
 export default function AsignaturasPage() {
   const router = useRouter()
+  const [asignaturas, setAsignaturas] = useState<Asignatura[]>([])
+  const [isLoading, setIsLoading] = useState(true)
   const [showModal, setShowModal] = useState(false)
   const [formData, setFormData] = useState({
     nombre: "",
@@ -39,7 +29,37 @@ export default function AsignaturasPage() {
     alumnos: "",
   })
 
-  const handleAsignaturaClick = (asignatura: (typeof asignaturas)[0]) => {
+  // Cargar asignaturas del profesor desde el backend
+  useEffect(() => {
+    const fetchAsignaturas = async () => {
+      try {
+        const userEmail = localStorage.getItem("userEmail")
+
+        if (!userEmail) {
+          console.error("No se encontró el email del usuario")
+          router.push("/")
+          return
+        }
+
+        const response = await fetch(`${config.apiUrl}/profesores/email/${encodeURIComponent(userEmail)}/asignaturas`)
+
+        if (!response.ok) {
+          throw new Error("Error al cargar asignaturas")
+        }
+
+        const data = await response.json()
+        setAsignaturas(data)
+      } catch (error) {
+        console.error("Error al cargar asignaturas:", error)
+      } finally {
+        setIsLoading(false)
+      }
+    }
+
+    fetchAsignaturas()
+  }, [router])
+
+  const handleAsignaturaClick = (asignatura: Asignatura) => {
     console.log("[v0] Asignatura seleccionada:", asignatura)
     router.push(`/asignaturas/${asignatura.id}`)
   }
@@ -48,11 +68,71 @@ export default function AsignaturasPage() {
     setFormData((prev) => ({ ...prev, [field]: value }))
   }
 
-  const handleCreateAsignatura = () => {
-    console.log("[v0] Creando asignatura:", formData)
-    // Aquí se agregaría la lógica para crear la asignatura
-    setShowModal(false)
-    setFormData({ nombre: "", descripcion: "", carrera: "", seccion: "", alumnos: "" })
+  const handleCreateAsignatura = async () => {
+    try {
+      const userEmail = localStorage.getItem("userEmail")
+
+      if (!userEmail) {
+        alert("Error: No se encontró el email del usuario")
+        return
+      }
+
+      // Preparar datos para enviar
+      const payload = {
+        nombre: formData.nombre,
+        descripcion: formData.descripcion,
+        codigo: null, // Opcional
+        seccion: formData.seccion,
+        carrera: formData.carrera,
+        correos_alumnos: formData.alumnos,
+      }
+
+      const response = await fetch(
+        `${config.apiUrl}/asignaturas/crear-completa?profesor_email=${encodeURIComponent(userEmail)}`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify(payload),
+        }
+      )
+
+      if (!response.ok) {
+        const error = await response.json()
+        throw new Error(error.detail || "Error al crear asignatura")
+      }
+
+      const resultado = await response.json()
+
+      // Mostrar mensaje de éxito
+      let mensaje = resultado.mensaje
+
+      if (resultado.correos_invalidos && resultado.correos_invalidos.length > 0) {
+        mensaje += `\n\nCorreos no procesados:\n${resultado.correos_invalidos.join("\n")}`
+      }
+
+      alert(mensaje)
+
+      // Cerrar modal y limpiar formulario
+      setShowModal(false)
+      setFormData({ nombre: "", descripcion: "", carrera: "", seccion: "", alumnos: "" })
+
+      // Recargar asignaturas
+      const userEmailRefresh = localStorage.getItem("userEmail")
+      if (userEmailRefresh) {
+        const refreshResponse = await fetch(
+          `${config.apiUrl}/profesores/email/${encodeURIComponent(userEmailRefresh)}/asignaturas`
+        )
+        if (refreshResponse.ok) {
+          const data = await refreshResponse.json()
+          setAsignaturas(data)
+        }
+      }
+    } catch (error) {
+      console.error("Error al crear asignatura:", error)
+      alert(`Error: ${error instanceof Error ? error.message : "Error desconocido"}`)
+    }
   }
 
   const handleCancel = () => {
@@ -78,46 +158,49 @@ export default function AsignaturasPage() {
         </div>
 
         {/* Asignaturas Grid */}
-        <div
-          className={`grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6 ${showModal ? "opacity-30" : ""}`}
-        >
-          {asignaturas.map((asignatura) => (
-            <div
-              key={asignatura.id}
-              onClick={() => handleAsignaturaClick(asignatura)}
-              className="bg-slate-700 rounded-lg p-6 cursor-pointer hover:bg-slate-600 transition-colors duration-200 relative overflow-hidden group"
-            >
-              {/* Geometric Pattern Background */}
-              <div className="absolute inset-0 opacity-10">
-                <svg width="100%" height="100%" viewBox="0 0 100 100" className="fill-white">
-                  <polygon points="0,0 50,0 25,25" />
-                  <polygon points="50,0 100,0 75,25 50,25" />
-                  <polygon points="0,25 25,25 0,50" />
-                  <polygon points="25,25 75,25 50,50" />
-                  <polygon points="75,25 100,25 100,50 75,50" />
-                  <polygon points="0,50 50,50 25,75" />
-                  <polygon points="50,50 100,50 75,75 50,75" />
-                  <polygon points="0,75 25,75 0,100" />
-                  <polygon points="25,75 75,75 50,100" />
-                  <polygon points="75,75 100,75 100,100 75,100" />
-                </svg>
+        {isLoading ? (
+          <div className="flex justify-center items-center py-20">
+            <p className="text-slate-600 text-lg">Cargando asignaturas...</p>
+          </div>
+        ) : asignaturas.length === 0 ? (
+          <div className="flex justify-center items-center py-20">
+            <p className="text-slate-600 text-lg">No tienes asignaturas asignadas</p>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+            {asignaturas.map((asignatura) => (
+              <div
+                key={asignatura.id}
+                onClick={() => handleAsignaturaClick(asignatura)}
+                className="rounded-lg p-6 cursor-pointer hover:opacity-90 transition-opacity duration-200 relative overflow-hidden group"
+                style={{
+                  backgroundImage: 'url(/images/card-background.png)',
+                  backgroundSize: 'cover',
+                  backgroundPosition: 'center',
+                }}
+              >
+                {/* Content */}
+                <div className="relative z-10">
+                  <h3 className="text-white font-semibold text-lg mb-2 group-hover:text-gray-100">
+                    {asignatura.nombre}
+                  </h3>
+                  {asignatura.seccion && (
+                    <p className="text-white/90 text-sm mb-1">{asignatura.seccion}</p>
+                  )}
+                  {asignatura.carrera && (
+                    <p className="text-white/80 text-sm">{asignatura.carrera}</p>
+                  )}
+                </div>
               </div>
-
-              {/* Content */}
-              <div className="relative z-10">
-                <h3 className="text-white font-semibold text-lg mb-2 group-hover:text-gray-100">{asignatura.nombre}</h3>
-                <p className="text-white/90 text-sm mb-1">Sección: {asignatura.seccion}</p>
-                <p className="text-white/80 text-sm">{asignatura.carrera}</p>
-              </div>
-            </div>
-          ))}
-        </div>
+            ))}
+          </div>
+        )}
       </main>
 
       {/* Footer */}
-      <footer className={`bg-slate-700 py-4 ${showModal ? "opacity-30" : ""}`}>
+      <footer className="bg-slate-700 py-4">
         <div className="text-center">
-          <p className="text-slate-300 italic">Footer</p>
+          <p className="text-slate-300 italic">Universidad de Valparaíso</p>
         </div>
       </footer>
 
