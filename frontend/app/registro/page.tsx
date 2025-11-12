@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect } from "react"
+import { useState, useEffect, Suspense } from "react"
 import { useSearchParams, useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -10,7 +10,7 @@ import { Header } from "@/components/header"
 import { config } from "@/lib/config"
 import { Loader2, CheckCircle, XCircle } from "lucide-react"
 
-export default function RegistroPage() {
+function RegistroContent() {
   const searchParams = useSearchParams()
   const router = useRouter()
   const token = searchParams.get("token")
@@ -297,5 +297,25 @@ export default function RegistroPage() {
         </div>
       </footer>
     </div>
+  )
+}
+
+export default function RegistroPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-screen flex flex-col bg-gray-50">
+          <Header showUserIcon={false} />
+          <main className="flex-1 flex items-center justify-center">
+            <div className="text-center space-y-4">
+              <Loader2 className="w-12 h-12 animate-spin text-blue-600 mx-auto" />
+              <p className="text-slate-600">Cargando...</p>
+            </div>
+          </main>
+        </div>
+      }
+    >
+      <RegistroContent />
+    </Suspense>
   )
 }
