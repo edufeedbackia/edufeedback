@@ -1,7 +1,8 @@
 from fastapi import APIRouter, HTTPException, status
-from ..models.schemas import LoginRequest, LoginResponse
+from ..models.schemas import LoginRequest, LoginResponse, RegistroConTokenRequest, RegistroConTokenResponse
 from ..config.database import get_db
 import hashlib
+from datetime import datetime, timezone
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -61,3 +62,92 @@ def login(credentials: LoginRequest):
             redirect_url=redirect_url,
             message=f"Login exitoso como {rol}"
         )
+
+@router.post("/registro-con-token", response_model=RegistroConTokenResponse, status_code=status.HTTP_201_CREATED)
+def registro_con_token(registro: RegistroConTokenRequest):
+    """
+    Registra un nuevo alumno usando un token de invitación.
+
+    1. Valida el token (existe, no usado, no expirado)
+    2. Crea usuario en tabla usuario
+    3. Crea alumno en tabla alumno
+    4. Matricula en la asignatura
+    5. Marca la invitación como usada
+    """
+    with get_db() as conn:
+        cursor = conn.cursor()
+
+        try:
+            # 1. Validar token
+            cursor.execute("""
+                SELECT id, correo, asignatura_id, usado, fecha_expiracion
+                FROM invitaciones_pendientes
+                WHERE token = %s
+            """, (registro.token,))
+
+            invitacion = cursor.fetchone()
+
+            if not invitacion:
+                raise HTTPException(status_code=404, detail="Token inválido")
+
+            if invitacion['usado']:
+                raise HTTPException(status_code=400, detail="Esta invitación ya fue usada")
+
+            # Verificar expiración
+            if invitacion['fecha_expiracion'] < datetime.utcnow():
+                raise HTTPException(status_code=400, detail="Esta invitación ha expirado")
+
+            correo = invitacion['correo']
+            asignatura_id = invitacion['asignatura_id']
+            invitacion_id = invitacion['id']
+
+            # 2. Verificar que el correo no esté ya registrado
+            cursor.execute("SELECT id FROM usuario WHERE email = %s", (correo,))
+            if cursor.fetchone():
+                raise HTTPException(
+                    status_code=400,
+                    detail="Este correo ya está registrado. Por favor inicia sesión."
+                )
+
+            # 3. Crear usuario
+            password_hashed = hash_password(registro.password)
+            cursor.execute(
+                "INSERT INTO usuario (email, password_hash, rol) VALUES (%s, %s, %s) RETURNING id",
+                (correo, password_hashed, 'alumno')
+            )
+            usuario_id = cursor.fetchone()['id']
+
+            # 4. Crear alumno
+            cursor.execute(
+                "INSERT INTO alumno (nombre, correo, malla, usuario_id) VALUES (%s, %s, %s, %s) RETURNING id",
+                (registro.nombre, correo, registro.malla, usuario_id)
+            )
+            alumno_id = cursor.fetchone()['id']
+
+            # 5. Matricular en la asignatura
+            cursor.execute(
+                "INSERT INTO alumno_asignatura (alumno_id, asignatura_id) VALUES (%s, %s)",
+                (alumno_id, asignatura_id)
+            )
+
+            # 6. Marcar invitación como usada
+            cursor.execute(
+                "UPDATE invitaciones_pendientes SET usado = TRUE, fecha_uso = NOW() WHERE id = %s",
+                (invitacion_id,)
+            )
+
+            conn.commit()
+
+            return RegistroConTokenResponse(
+                success=True,
+                message="Registro exitoso. Ya puedes iniciar sesión.",
+                alumno_id=alumno_id,
+                asignatura_id=asignatura_id
+            )
+
+        except HTTPException:
+            conn.rollback()
+            raise
+        except Exception as e:
+            conn.rollback()
+            raise HTTPException(status_code=400, detail=f"Error al registrar: {str(e)}")

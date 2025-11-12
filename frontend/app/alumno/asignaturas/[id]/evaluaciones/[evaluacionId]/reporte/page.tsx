@@ -45,8 +45,15 @@ export default function ReporteEvaluacionPage({
   useEffect(() => {
     const fetchReporte = async () => {
       try {
-        // Obtener el ID del alumno
-        const correo = "alumno.test@estudiantes.uv.cl"
+        // Obtener el ID del alumno desde localStorage
+        const correo = localStorage.getItem("userEmail")
+
+        if (!correo) {
+          console.error("No se encontró el email del usuario")
+          setLoading(false)
+          return
+        }
+
         const alumnoRes = await fetch(`${config.apiUrl}/alumnos/correo/${encodeURIComponent(correo)}`)
 
         if (!alumnoRes.ok) {
@@ -91,6 +98,193 @@ export default function ReporteEvaluacionPage({
     if (nota >= 5.0) return "Bueno"
     if (nota >= 4.0) return "Aprobado"
     return "Reprobado"
+  }
+
+  const handleDownloadPDF = () => {
+    if (!reporteData) return
+
+    const printWindow = window.open('', '_blank')
+    if (!printWindow) return
+
+    const { reporte } = reporteData
+
+    // Helper para convertir arrays en HTML con viñetas
+    const arrayToHTML = (items: string[]) => {
+      if (!items || items.length === 0) return ''
+      return `<ul style="margin: 10px 0; padding-left: 20px;">
+        ${items.map(item => `<li style="margin: 8px 0;">${item}</li>`).join('')}
+      </ul>`
+    }
+
+    const htmlContent = `
+      <!DOCTYPE html>
+      <html>
+        <head>
+          <meta charset="utf-8">
+          <title>Reporte de Evaluación - ${reporteData.alumno_nombre}</title>
+          <style>
+            @page {
+              margin: 2cm;
+            }
+            body {
+              font-family: Arial, sans-serif;
+              line-height: 1.6;
+              color: #333;
+              padding: 20px;
+              max-width: 800px;
+              margin: 0 auto;
+            }
+            .header {
+              border-bottom: 3px solid #2563eb;
+              padding-bottom: 15px;
+              margin-bottom: 25px;
+            }
+            .header h1 {
+              color: #1e40af;
+              font-size: 24px;
+              margin: 0 0 10px 0;
+            }
+            .header p {
+              margin: 5px 0;
+              color: #64748b;
+              font-size: 14px;
+            }
+            .nota-principal {
+              text-align: center;
+              margin: 30px 0;
+              padding: 30px;
+              background: #f8fafc;
+              border-radius: 8px;
+              border: 2px solid #e2e8f0;
+            }
+            .nota-valor {
+              font-size: 48px;
+              font-weight: bold;
+              color: ${reporteData.nota >= 6.5 ? '#16a34a' : reporteData.nota >= 5.0 ? '#2563eb' : reporteData.nota >= 4.0 ? '#eab308' : '#dc2626'};
+              margin: 10px 0;
+            }
+            .nota-label {
+              font-size: 18px;
+              font-weight: 600;
+              color: ${reporteData.nota >= 6.5 ? '#16a34a' : reporteData.nota >= 5.0 ? '#2563eb' : reporteData.nota >= 4.0 ? '#eab308' : '#dc2626'};
+            }
+            .section {
+              margin: 25px 0;
+              padding: 20px;
+              border-radius: 8px;
+              page-break-inside: avoid;
+            }
+            .section-title {
+              font-size: 16px;
+              font-weight: bold;
+              margin-bottom: 12px;
+            }
+            .section-content {
+              font-size: 13px;
+              line-height: 1.8;
+            }
+            .bg-blue { background: #dbeafe; border-left: 4px solid #2563eb; }
+            .bg-green { background: #dcfce7; border-left: 4px solid #16a34a; }
+            .bg-yellow { background: #fef9c3; border-left: 4px solid #eab308; }
+            .bg-orange { background: #fed7aa; border-left: 4px solid #f97316; }
+            .bg-purple { background: #e9d5ff; border-left: 4px solid #9333ea; }
+            .bg-indigo { background: #ddd6fe; border-left: 4px solid #6366f1; }
+            .bg-teal { background: #ccfbf1; border-left: 4px solid #14b8a6; }
+            ul {
+              margin: 10px 0;
+              padding-left: 20px;
+            }
+            li {
+              margin: 8px 0;
+            }
+            @media print {
+              body {
+                padding: 0;
+              }
+              .section {
+                page-break-inside: avoid;
+              }
+            }
+          </style>
+        </head>
+        <body>
+          <div class="header">
+            <h1>Reporte de Evaluación</h1>
+            <p><strong>Estudiante:</strong> ${reporteData.alumno_nombre}</p>
+            <p><strong>Evaluación:</strong> ${reporteData.evaluacion_nombre}</p>
+            <p><strong>Fecha:</strong> ${formatFecha(reporteData.fecha)} - ${reporteData.hora}</p>
+          </div>
+
+          <div class="nota-principal">
+            <p style="margin: 0; color: #64748b;">Tu nota final</p>
+            <div class="nota-valor">${reporteData.nota}</div>
+            <div class="nota-label">${getNotaLabel(reporteData.nota)}</div>
+            ${reporte.puntaje_porcentaje > 0 ? `<p style="margin-top: 10px; color: #64748b;">Puntaje: ${reporte.puntaje_porcentaje}%</p>` : ''}
+          </div>
+
+          ${reporte.retroalimentacion_general ? `
+            <div class="section bg-blue">
+              <div class="section-title">📝 Retroalimentación General</div>
+              <div class="section-content">${reporte.retroalimentacion_general.replace(/\n/g, '<br>')}</div>
+            </div>
+          ` : ''}
+
+          ${reporte.fortalezas && reporte.fortalezas.length > 0 ? `
+            <div class="section bg-green">
+              <div class="section-title">✅ Fortalezas Identificadas</div>
+              <div class="section-content">${arrayToHTML(reporte.fortalezas)}</div>
+            </div>
+          ` : ''}
+
+          ${reporte.areas_mejora && reporte.areas_mejora.length > 0 ? `
+            <div class="section bg-yellow">
+              <div class="section-title">📈 Áreas de Mejora</div>
+              <div class="section-content">${arrayToHTML(reporte.areas_mejora)}</div>
+            </div>
+          ` : ''}
+
+          ${reporte.patrones_errores && reporte.patrones_errores.length > 0 ? `
+            <div class="section bg-orange">
+              <div class="section-title">🔍 Patrones de Errores Detectados</div>
+              <div class="section-content">${arrayToHTML(reporte.patrones_errores)}</div>
+            </div>
+          ` : ''}
+
+          ${reporte.progreso_observado ? `
+            <div class="section bg-purple">
+              <div class="section-title">📊 Progreso Observado</div>
+              <div class="section-content">${reporte.progreso_observado.replace(/\n/g, '<br>')}</div>
+            </div>
+          ` : ''}
+
+          ${reporte.recomendaciones_estudio && reporte.recomendaciones_estudio.length > 0 ? `
+            <div class="section bg-indigo">
+              <div class="section-title">💡 Recomendaciones de Estudio</div>
+              <div class="section-content">${arrayToHTML(reporte.recomendaciones_estudio)}</div>
+            </div>
+          ` : ''}
+
+          ${reporte.ejercicios_recomendados && reporte.ejercicios_recomendados.length > 0 ? `
+            <div class="section bg-teal">
+              <div class="section-title">🎯 Ejercicios Prácticos Recomendados</div>
+              <div class="section-content">${arrayToHTML(reporte.ejercicios_recomendados)}</div>
+            </div>
+          ` : ''}
+
+          <div style="margin-top: 40px; padding-top: 20px; border-top: 2px solid #e2e8f0; text-align: center; color: #94a3b8; font-size: 12px;">
+            <p>Universidad de Valparaíso - Sistema de Evaluaciones</p>
+            <p>Generado el ${new Date().toLocaleDateString('es-CL')} a las ${new Date().toLocaleTimeString('es-CL')}</p>
+          </div>
+        </body>
+      </html>
+    `
+
+    printWindow.document.write(htmlContent)
+    printWindow.document.close()
+
+    printWindow.onload = () => {
+      printWindow.print()
+    }
   }
 
   if (loading) {
@@ -272,8 +466,17 @@ export default function ReporteEvaluacionPage({
           </div>
         )}
 
-        {/* Botón de acción */}
-        <div className="flex justify-center mt-8">
+        {/* Botones de acción */}
+        <div className="flex justify-center gap-4 mt-8">
+          <button
+            onClick={handleDownloadPDF}
+            className="px-8 py-3 bg-green-600 text-white rounded-md hover:bg-green-700 transition-colors font-medium flex items-center gap-2"
+          >
+            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+            </svg>
+            Descargar PDF
+          </button>
           <button
             onClick={() => router.push(`/alumno/asignaturas/${asignaturaId}`)}
             className="px-8 py-3 bg-blue-600 text-white rounded-md hover:bg-blue-700 transition-colors font-medium"

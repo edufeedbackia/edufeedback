@@ -149,3 +149,45 @@ class LoginResponse(BaseModel):
     rol: Optional[Literal['profesor', 'alumno', 'admin']] = None
     redirect_url: Optional[str] = None
     message: Optional[str] = None
+
+# Modelos de Invitaciones Pendientes
+class InvitacionCreate(BaseModel):
+    correos: str  # Correos separados por coma
+    asignatura_id: int
+
+class InvitacionResponse(BaseModel):
+    id: int
+    correo: EmailStr
+    asignatura_id: int
+    token: str
+    fecha_invitacion: datetime
+    fecha_expiracion: datetime
+    usado: bool
+    fecha_uso: Optional[datetime] = None
+    invitado_por: Optional[str] = None
+
+    @field_serializer('fecha_invitacion', 'fecha_expiracion', 'fecha_uso')
+    def serialize_datetime(self, dt: Optional[datetime], _info):
+        return dt.isoformat() if dt else None
+
+    class Config:
+        from_attributes = True
+
+class RegistroConTokenRequest(BaseModel):
+    token: str
+    nombre: str
+    password: str
+    malla: str = "Sin especificar"  # Para alumnos
+
+class RegistroConTokenResponse(BaseModel):
+    success: bool
+    message: str
+    alumno_id: Optional[int] = None
+    asignatura_id: Optional[int] = None
+
+class InvitacionesListResponse(BaseModel):
+    """Lista de alumnos e invitaciones de una asignatura"""
+    alumnos_registrados: list
+    invitaciones_pendientes: list
+    total_alumnos: int
+    total_pendientes: int

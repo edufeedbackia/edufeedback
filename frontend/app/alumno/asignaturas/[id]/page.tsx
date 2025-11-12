@@ -4,7 +4,6 @@ import { useParams, useRouter } from "next/navigation"
 import { useEffect, useState } from "react"
 import Header from "@/components/header"
 import { Button } from "@/components/ui/button"
-import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
 import { ArrowLeft } from "lucide-react"
 import { config } from "@/lib/config"
 
@@ -34,6 +33,7 @@ export default function AsignaturaAlumnoPage() {
   const [asignatura, setAsignatura] = useState<Asignatura | null>(null)
   const [evaluaciones, setEvaluaciones] = useState<Evaluacion[]>([])
   const [loading, setLoading] = useState(true)
+  const [activeTab, setActiveTab] = useState<"rendidas" | "por-rendir">("rendidas")
 
   useEffect(() => {
     const fetchData = async () => {
@@ -45,8 +45,15 @@ export default function AsignaturaAlumnoPage() {
           setAsignatura(asignaturaData)
         }
 
-        // Obtener el alumno por correo
-        const correo = "alumno.test@estudiantes.uv.cl"
+        // Obtener el alumno por correo desde localStorage
+        const correo = localStorage.getItem("userEmail")
+
+        if (!correo) {
+          console.error("No se encontró el email del usuario")
+          router.push("/")
+          return
+        }
+
         const alumnoRes = await fetch(`${config.apiUrl}/alumnos/correo/${encodeURIComponent(correo)}`)
 
         if (alumnoRes.ok) {
@@ -69,7 +76,7 @@ export default function AsignaturaAlumnoPage() {
     }
 
     fetchData()
-  }, [asignaturaId])
+  }, [asignaturaId, router])
 
   // Filtrar evaluaciones por estado
   const evaluacionesRendidas = evaluaciones.filter(e => e.completada === 1)
@@ -115,83 +122,90 @@ export default function AsignaturaAlumnoPage() {
         {/* Título */}
         <h1 className="text-3xl font-bold text-slate-800 mb-8">{asignatura.nombre}</h1>
 
-        {/* Pestañas usando componente Tabs */}
-        <Tabs defaultValue="rendidas" className="w-full">
-          <TabsList className="mb-0 w-full h-auto p-0 bg-transparent gap-0 rounded-none border-0 border-b border-gray-300">
-            <TabsTrigger
-              value="rendidas"
-              className="px-8 py-4 text-lg font-semibold rounded-none border-0 bg-transparent data-[state=active]:text-slate-800 data-[state=inactive]:text-gray-500 shadow-none relative data-[state=active]:border-b-4 data-[state=active]:border-slate-700"
-            >
-              Rendidas
-            </TabsTrigger>
-            <TabsTrigger
-              value="por-rendir"
-              className="px-8 py-4 text-lg font-semibold rounded-none border-0 bg-transparent data-[state=active]:text-slate-800 data-[state=inactive]:text-gray-500 shadow-none relative data-[state=active]:border-b-4 data-[state=active]:border-slate-700"
-            >
-              Por Rendir
-            </TabsTrigger>
-          </TabsList>
+        {/* Tabs */}
+        <div className="flex gap-2 border-b border-gray-200 mb-6">
+          <button
+            onClick={() => setActiveTab("rendidas")}
+            className={`px-6 py-3 font-medium transition-colors ${
+              activeTab === "rendidas"
+                ? "text-blue-600 border-b-2 border-blue-600"
+                : "text-slate-600 hover:text-slate-800"
+            }`}
+          >
+            Rendidas
+          </button>
+          <button
+            onClick={() => setActiveTab("por-rendir")}
+            className={`px-6 py-3 font-medium transition-colors ${
+              activeTab === "por-rendir"
+                ? "text-blue-600 border-b-2 border-blue-600"
+                : "text-slate-600 hover:text-slate-800"
+            }`}
+          >
+            Por Rendir
+          </button>
+        </div>
 
-          <TabsContent value="por-rendir">
-            <div className="bg-white rounded-lg border border-gray-200 p-8">
-              {evaluacionesPorRendir.length === 0 ? (
-                <div className="text-center py-12 text-slate-600">
-                  No hay evaluaciones por rendir
-                </div>
-              ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                  {evaluacionesPorRendir.map((evaluacion) => (
-                    <div
-                      key={evaluacion.evaluacion_id}
-                      className="text-white p-6 rounded-lg hover:opacity-90 transition-opacity cursor-pointer"
-                      style={{
-                        backgroundImage: 'url(/images/evaluacion-por-rendir.png)',
-                        backgroundSize: 'cover',
-                        backgroundPosition: 'center',
-                      }}
-                      onClick={() => router.push(`/alumno/asignaturas/${params.id}/evaluaciones/${evaluacion.evaluacion_id}/tomar`)}
-                    >
-                      <h3 className="text-lg font-semibold mb-2">{evaluacion.evaluacion_nombre}</h3>
-                      <p className="text-white/90 text-sm mb-1">{evaluacion.fecha}</p>
-                      <p className="text-white/90 text-sm">{evaluacion.hora}</p>
+        {/* Contenido según tab activo */}
+        {activeTab === "rendidas" ? (
+          /* Evaluaciones Rendidas */
+          <div className="bg-white rounded-lg border border-gray-200 p-8">
+            {evaluacionesRendidas.length === 0 ? (
+              <div className="text-center py-12 text-slate-600">
+                No hay evaluaciones rendidas
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                {evaluacionesRendidas.map((evaluacion) => (
+                  <div
+                    key={evaluacion.evaluacion_id}
+                    className="text-white p-6 rounded-lg hover:opacity-90 transition-opacity cursor-pointer"
+                    style={{
+                      backgroundImage: 'url(/images/evaluacion-rendida.png)',
+                      backgroundSize: 'cover',
+                      backgroundPosition: 'center',
+                    }}
+                    onClick={() => router.push(`/alumno/asignaturas/${params.id}/evaluaciones/${evaluacion.evaluacion_id}/reporte`)}
+                  >
+                    <h3 className="text-lg font-semibold mb-2">{evaluacion.evaluacion_nombre}</h3>
+                    <p className="text-white/90 text-sm mb-3">{evaluacion.fecha}</p>
+                    <div className="bg-slate-700 text-white px-3 py-1 rounded text-sm font-medium">
+                      Reporte Disponible
                     </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          </TabsContent>
-
-          <TabsContent value="rendidas">
-            <div className="bg-white rounded-lg border border-gray-200 p-8">
-              {evaluacionesRendidas.length === 0 ? (
-                <div className="text-center py-12 text-slate-600">
-                  No hay evaluaciones rendidas
-                </div>
-              ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                  {evaluacionesRendidas.map((evaluacion) => (
-                    <div
-                      key={evaluacion.evaluacion_id}
-                      className="text-white p-6 rounded-lg hover:opacity-90 transition-opacity cursor-pointer"
-                      style={{
-                        backgroundImage: 'url(/images/evaluacion-rendida.png)',
-                        backgroundSize: 'cover',
-                        backgroundPosition: 'center',
-                      }}
-                      onClick={() => router.push(`/alumno/asignaturas/${params.id}/evaluaciones/${evaluacion.evaluacion_id}/reporte`)}
-                    >
-                      <h3 className="text-lg font-semibold mb-2">{evaluacion.evaluacion_nombre}</h3>
-                      <p className="text-white/90 text-sm mb-3">{evaluacion.fecha}</p>
-                      <div className="bg-slate-700 text-white px-3 py-1 rounded text-sm font-medium">
-                        Reporte Disponible
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          </TabsContent>
-        </Tabs>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        ) : (
+          /* Evaluaciones Por Rendir */
+          <div className="bg-white rounded-lg border border-gray-200 p-8">
+            {evaluacionesPorRendir.length === 0 ? (
+              <div className="text-center py-12 text-slate-600">
+                No hay evaluaciones por rendir
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                {evaluacionesPorRendir.map((evaluacion) => (
+                  <div
+                    key={evaluacion.evaluacion_id}
+                    className="text-white p-6 rounded-lg hover:opacity-90 transition-opacity cursor-pointer"
+                    style={{
+                      backgroundImage: 'url(/images/evaluacion-por-rendir.png)',
+                      backgroundSize: 'cover',
+                      backgroundPosition: 'center',
+                    }}
+                    onClick={() => router.push(`/alumno/asignaturas/${params.id}/evaluaciones/${evaluacion.evaluacion_id}/tomar`)}
+                  >
+                    <h3 className="text-lg font-semibold mb-2">{evaluacion.evaluacion_nombre}</h3>
+                    <p className="text-white/90 text-sm mb-1">{evaluacion.fecha}</p>
+                    <p className="text-white/90 text-sm">{evaluacion.hora}</p>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
       </div>
     </div>
   )

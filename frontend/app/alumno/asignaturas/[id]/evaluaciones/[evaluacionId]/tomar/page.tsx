@@ -90,8 +90,15 @@ export default function TomarEvaluacionPage({
     setSubmitting(true)
 
     try {
-      // Obtener el ID del alumno
-      const correo = "alumno.test@estudiantes.uv.cl"
+      // Obtener el ID del alumno desde localStorage
+      const correo = localStorage.getItem("userEmail")
+
+      if (!correo) {
+        showToast("No se encontró el email del usuario", "error")
+        setSubmitting(false)
+        return
+      }
+
       const alumnoRes = await fetch(`${config.apiUrl}/alumnos/correo/${encodeURIComponent(correo)}`)
 
       if (!alumnoRes.ok) {

@@ -4,6 +4,7 @@ from ..models.schemas import AsignaturaCreate, AsignaturaCreateComplete, Asignat
 from ..config.database import get_db
 from ..services.email_service import enviar_invitacion_asignatura
 import re
+import uuid
 
 router = APIRouter(prefix="/asignaturas", tags=["asignaturas"])
 
@@ -62,10 +63,10 @@ def crear_asignatura_completa(asignatura: AsignaturaCreateComplete, profesor_ema
                 (profesor_id, asignatura_id)
             )
 
-            # 4. Procesar correos de alumnos
-            correos_validos = []
+            # 4. Procesar correos de alumnos (matricular existentes o crear invitaciones)
+            alumnos_matriculados = []
+            invitaciones_creadas = []
             correos_invalidos = []
-            alumnos_invitados = []
 
             if asignatura.correos_alumnos:
                 # Limpiar y separar correos
@@ -75,38 +76,51 @@ def crear_asignatura_completa(asignatura: AsignaturaCreateComplete, profesor_ema
                 email_regex = r'^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$'
 
                 for correo in correos_raw:
-                    if re.match(email_regex, correo):
-                        # Verificar si el alumno existe en la BD
-                        cursor.execute("SELECT id, nombre FROM alumno WHERE correo = %s", (correo,))
-                        alumno = cursor.fetchone()
-
-                        if alumno:
-                            alumno_id = alumno['id']
-                            # Asociar alumno a la asignatura
-                            try:
-                                cursor.execute(
-                                    "INSERT INTO alumno_asignatura (alumno_id, asignatura_id) VALUES (%s, %s)",
-                                    (alumno_id, asignatura_id)
-                                )
-                                correos_validos.append(correo)
-                                alumnos_invitados.append(alumno['nombre'])
-                            except Exception:
-                                # Ya existe la relación, continuar
-                                pass
-                        else:
-                            # Correo válido pero alumno no existe en BD
-                            correos_invalidos.append(f"{correo} (no registrado)")
-                    else:
+                    if not re.match(email_regex, correo):
                         correos_invalidos.append(f"{correo} (formato inválido)")
+                        continue
 
-            # 5. Enviar invitaciones por correo (si hay correos válidos)
-            resultado_email = None
-            if correos_validos:
-                resultado_email = enviar_invitacion_asignatura(
-                    correos=correos_validos,
-                    asignatura_nombre=asignatura.nombre,
-                    profesor_nombre=profesor_nombre
-                )
+                    # Verificar si el alumno existe en la BD
+                    cursor.execute("SELECT id, nombre FROM alumno WHERE correo = %s", (correo,))
+                    alumno = cursor.fetchone()
+
+                    if alumno:
+                        # Alumno existe: matricular directamente
+                        try:
+                            cursor.execute(
+                                "INSERT INTO alumno_asignatura (alumno_id, asignatura_id) VALUES (%s, %s)",
+                                (alumno['id'], asignatura_id)
+                            )
+                            alumnos_matriculados.append({
+                                "correo": correo,
+                                "nombre": alumno['nombre']
+                            })
+                        except Exception:
+                            # Ya matriculado
+                            correos_invalidos.append(f"{correo} (ya matriculado)")
+                    else:
+                        # Alumno no existe: crear invitación pendiente
+                        try:
+                            # Generar token único
+                            token = str(uuid.uuid4())
+
+                            cursor.execute(
+                                """INSERT INTO invitaciones_pendientes
+                                   (correo, asignatura_id, token, invitado_por)
+                                   VALUES (%s, %s, %s, %s) RETURNING id""",
+                                (correo, asignatura_id, token, profesor_email)
+                            )
+
+                            invitacion_id = cursor.fetchone()['id']
+                            invitaciones_creadas.append({
+                                "correo": correo,
+                                "token": token
+                            })
+                        except Exception as e:
+                            correos_invalidos.append(f"{correo} (error: {str(e)})")
+
+            # 5. TODO: Enviar invitaciones por correo
+            # resultado_email = enviar_invitacion_asignatura(...)
 
             # 6. Obtener la asignatura creada
             cursor.execute("SELECT * FROM asignatura WHERE id = %s", (asignatura_id,))
@@ -115,11 +129,12 @@ def crear_asignatura_completa(asignatura: AsignaturaCreateComplete, profesor_ema
             return {
                 "success": True,
                 "asignatura": asignatura_creada,
-                "alumnos_invitados": len(correos_validos),
-                "correos_validos": correos_validos,
+                "alumnos_matriculados": len(alumnos_matriculados),
+                "invitaciones_creadas": len(invitaciones_creadas),
                 "correos_invalidos": correos_invalidos,
-                "email_enviado": resultado_email is not None,
-                "mensaje": f"Asignatura creada exitosamente. {len(correos_validos)} alumnos invitados."
+                "detalles_matriculados": alumnos_matriculados,
+                "detalles_invitaciones": invitaciones_creadas,
+                "mensaje": f"Asignatura creada. {len(alumnos_matriculados)} alumnos matriculados, {len(invitaciones_creadas)} invitaciones creadas."
             }
 
         except HTTPException:

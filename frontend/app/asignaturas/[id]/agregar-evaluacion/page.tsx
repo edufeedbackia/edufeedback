@@ -395,6 +395,7 @@ export default function AgregarEvaluacionPage() {
                   value={evaluacionNombre}
                   onChange={(e) => setEvaluacionNombre(e.target.value)}
                   className="w-full"
+                  autoComplete="off"
                 />
               </div>
 
@@ -407,6 +408,7 @@ export default function AgregarEvaluacionPage() {
                     value={fecha}
                     onChange={(e) => setFecha(e.target.value)}
                     className="w-full"
+                    autoComplete="off"
                   />
                 </div>
                 <div>
@@ -416,6 +418,7 @@ export default function AgregarEvaluacionPage() {
                     value={hora}
                     onChange={(e) => setHora(e.target.value)}
                     className="w-full"
+                    autoComplete="off"
                   />
                 </div>
               </div>

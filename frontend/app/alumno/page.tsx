@@ -32,9 +32,14 @@ export default function AlumnoPage() {
   useEffect(() => {
     const fetchData = async () => {
       try {
-        // Por ahora usamos el correo hardcodeado
-        // En producción, esto vendría del contexto de autenticación
-        const correo = "alumno.test@estudiantes.uv.cl"
+        // Obtener el correo del alumno desde localStorage
+        const correo = localStorage.getItem("userEmail")
+
+        if (!correo) {
+          console.error("No se encontró el email del usuario")
+          router.push("/")
+          return
+        }
 
         // Primero obtenemos el ID del alumno por correo
         const alumnoRes = await fetch(`${config.apiUrl}/alumnos/correo/${encodeURIComponent(correo)}`)
@@ -64,7 +69,7 @@ export default function AlumnoPage() {
     }
 
     fetchData()
-  }, [])
+  }, [router])
 
   const notificaciones = [
     "Asignatura - Evaluación Reporte Disponible",

@@ -6,6 +6,7 @@ import { Header } from "@/components/header"
 import { ArrowLeft } from "lucide-react"
 import { useToast } from "@/components/toast"
 import { config } from "@/lib/config"
+import { GestionEstudiantes } from "@/components/gestion-estudiantes"
 
 interface Asignatura {
   id: number
@@ -32,6 +33,7 @@ export default function AsignaturaDetailPage() {
   const [evaluaciones, setEvaluaciones] = useState<Evaluacion[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [isDeleting, setIsDeleting] = useState(false)
+  const [activeTab, setActiveTab] = useState<"evaluaciones" | "estudiantes">("evaluaciones")
 
   useEffect(() => {
     const fetchData = async () => {
@@ -171,34 +173,64 @@ export default function AsignaturaDetailPage() {
           </div>
         </div>
 
-        {/* Evaluaciones Grid */}
-        {evaluaciones.length === 0 ? (
-          <div className="flex justify-center items-center py-20">
-            <p className="text-slate-600 text-lg">No hay evaluaciones creadas para esta asignatura</p>
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
-            {evaluaciones.map((evaluacion) => (
-              <div
-                key={evaluacion.id}
-                onClick={() => handleEvaluacionClick(evaluacion)}
-                className="rounded-lg p-6 cursor-pointer hover:opacity-90 transition-opacity duration-200 relative overflow-hidden group"
-                style={{
-                  backgroundImage: 'url(/images/evaluacion-background.png)',
-                  backgroundSize: 'cover',
-                  backgroundPosition: 'center',
-                }}
-              >
-                {/* Content */}
-                <div className="relative z-10">
-                  <h3 className="text-white font-semibold text-lg mb-2 group-hover:text-gray-100">
-                    {evaluacion.nombre}
-                  </h3>
-                  <p className="text-white/90 text-sm">{formatFecha(evaluacion.fecha)}</p>
+        {/* Tabs */}
+        <div className="flex gap-2 border-b border-gray-200 mb-6">
+          <button
+            onClick={() => setActiveTab("evaluaciones")}
+            className={`px-6 py-3 font-medium transition-colors ${
+              activeTab === "evaluaciones"
+                ? "text-blue-600 border-b-2 border-blue-600"
+                : "text-slate-600 hover:text-slate-800"
+            }`}
+          >
+            Evaluaciones
+          </button>
+          <button
+            onClick={() => setActiveTab("estudiantes")}
+            className={`px-6 py-3 font-medium transition-colors ${
+              activeTab === "estudiantes"
+                ? "text-blue-600 border-b-2 border-blue-600"
+                : "text-slate-600 hover:text-slate-800"
+            }`}
+          >
+            Estudiantes
+          </button>
+        </div>
+
+        {/* Contenido según tab activo */}
+        {activeTab === "evaluaciones" ? (
+          /* Evaluaciones Grid */
+          evaluaciones.length === 0 ? (
+            <div className="flex justify-center items-center py-20">
+              <p className="text-slate-600 text-lg">No hay evaluaciones creadas para esta asignatura</p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+              {evaluaciones.map((evaluacion) => (
+                <div
+                  key={evaluacion.id}
+                  onClick={() => handleEvaluacionClick(evaluacion)}
+                  className="rounded-lg p-6 cursor-pointer hover:opacity-90 transition-opacity duration-200 relative overflow-hidden group"
+                  style={{
+                    backgroundImage: 'url(/images/evaluacion-background.png)',
+                    backgroundSize: 'cover',
+                    backgroundPosition: 'center',
+                  }}
+                >
+                  {/* Content */}
+                  <div className="relative z-10">
+                    <h3 className="text-white font-semibold text-lg mb-2 group-hover:text-gray-100">
+                      {evaluacion.nombre}
+                    </h3>
+                    <p className="text-white/90 text-sm">{formatFecha(evaluacion.fecha)}</p>
+                  </div>
                 </div>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )
+        ) : (
+          /* Gestión de Estudiantes */
+          <GestionEstudiantes asignaturaId={asignaturaId} asignaturaNombre={asignatura.nombre} />
         )}
       </main>
 
