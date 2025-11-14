@@ -1,3 +1,4 @@
+
 # Aplicar Migraciones a Railway
 
 Esta guía te ayudará a aplicar las migraciones de la base de datos a tu entorno de producción en Railway.

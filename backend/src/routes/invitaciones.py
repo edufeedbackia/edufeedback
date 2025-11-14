@@ -9,6 +9,7 @@ from ..config.database import get_db
 from ..services.email_service import enviar_invitacion_asignatura
 import uuid
 import re
+import psycopg2.errors
 
 router = APIRouter(prefix="/invitaciones", tags=["invitaciones"])
 
@@ -62,9 +63,12 @@ def enviar_invitaciones(invitacion: InvitacionCreate, profesor_email: str):
                             "correo": correo,
                             "nombre": alumno['nombre']
                         })
-                    except Exception:
-                        # Ya está matriculado, continuar
+                    except psycopg2.errors.UniqueViolation:
+                        # Ya está matriculado en esta asignatura
                         correos_invalidos.append(f"{correo} (ya matriculado)")
+                    except Exception as e:
+                        # Otro error (FK violation, constraint, etc.)
+                        correos_invalidos.append(f"{correo} (error al matricular: {str(e)})")
                 else:
                     # Alumno no existe: crear invitación pendiente
                     try:
@@ -99,8 +103,11 @@ def enviar_invitaciones(invitacion: InvitacionCreate, profesor_email: str):
                             "token": token,
                             "invitacion_id": invitacion_id
                         })
+                    except psycopg2.errors.UniqueViolation:
+                        # Este error no debería ocurrir ya que verificamos antes, pero por seguridad
+                        correos_invalidos.append(f"{correo} (invitación duplicada)")
                     except Exception as e:
-                        correos_invalidos.append(f"{correo} (error: {str(e)})")
+                        correos_invalidos.append(f"{correo} (error al crear invitación: {str(e)})")
 
             conn.commit()
 

@@ -3,6 +3,7 @@ from ..models.schemas import LoginRequest, LoginResponse, RegistroConTokenReques
 from ..config.database import get_db
 import hashlib
 from datetime import datetime, timezone
+import psycopg2.errors
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -125,10 +126,24 @@ def registro_con_token(registro: RegistroConTokenRequest):
             alumno_id = cursor.fetchone()['id']
 
             # 5. Matricular en la asignatura
-            cursor.execute(
-                "INSERT INTO alumno_asignatura (alumno_id, asignatura_id) VALUES (%s, %s)",
-                (alumno_id, asignatura_id)
-            )
+            try:
+                cursor.execute(
+                    "INSERT INTO alumno_asignatura (alumno_id, asignatura_id) VALUES (%s, %s)",
+                    (alumno_id, asignatura_id)
+                )
+            except psycopg2.errors.UniqueViolation:
+                # El alumno ya está matriculado (no debería pasar, pero por seguridad)
+                conn.rollback()
+                raise HTTPException(
+                    status_code=400,
+                    detail="Ya estás matriculado en esta asignatura. Por favor inicia sesión."
+                )
+            except psycopg2.errors.ForeignKeyViolation as e:
+                conn.rollback()
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"Error de integridad al matricular: La asignatura podría haber sido eliminada. {str(e)}"
+                )
 
             # 6. Marcar invitación como usada
             cursor.execute(
@@ -148,6 +163,13 @@ def registro_con_token(registro: RegistroConTokenRequest):
         except HTTPException:
             conn.rollback()
             raise
+        except psycopg2.errors.UniqueViolation as e:
+            conn.rollback()
+            # Puede ser duplicate email en usuario o alumno
+            raise HTTPException(
+                status_code=400,
+                detail="Este correo ya está registrado. Por favor inicia sesión."
+            )
         except Exception as e:
             conn.rollback()
             raise HTTPException(status_code=400, detail=f"Error al registrar: {str(e)}")

@@ -4,7 +4,7 @@ import { useState, useRef, useEffect } from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Header } from "@/components/header"
-import { ArrowLeft, FileSpreadsheet, FileText, Send, Loader2 } from "lucide-react"
+import { ArrowLeft, FileSpreadsheet, FileText, Send, Loader2, ArrowRight, RefreshCw } from "lucide-react"
 import { config } from "@/lib/config"
 
 interface Asignatura {
@@ -32,6 +32,8 @@ export default function AgregarEvaluacionPage() {
   const [isLoading, setIsLoading] = useState(false)
   const [isEnabling, setIsEnabling] = useState(false)
   const [isGeneratingAnswers, setIsGeneratingAnswers] = useState(false)
+  const [showPreview, setShowPreview] = useState(false)
+  const [lastPreviewContent, setLastPreviewContent] = useState<string>("")
   const [generatedQuestions, setGeneratedQuestions] = useState("")
   const [generatedAnswers, setGeneratedAnswers] = useState("")
   const [evaluacionNombre, setEvaluacionNombre] = useState("Evaluación 1")
@@ -77,65 +79,6 @@ export default function AgregarEvaluacionPage() {
 
   const handleCancel = () => {
     router.push(`/asignaturas/${asignaturaId}`)
-  }
-
-  // Función para extraer solo la evaluación del texto completo
-  const extractEvaluation = (text: string): string => {
-    // Patrones que indican el inicio de una evaluación
-    const patterns = [
-      /(?:^|\n)(?:Evaluación|EVALUACIÓN|Evaluacion)[:\s]/i,
-      /(?:^|\n)(?:Pregunta|PREGUNTA)\s*[1I][\s:.)/]/i,
-      /(?:^|\n)(?:1\s*[.:\-)\]])/,
-      /(?:^|\n)(?:I\s*[.:\-)\]])/,
-      /(?:^|\n)(?:Ítem|ÍTEM|Item|ITEM)\s*[1I][\s:.)/]/i,
-    ]
-
-    // Frases conversacionales comunes del RAG que queremos eliminar del inicio
-    const conversationalPhrases = [
-      /^(?:Claro|Por supuesto|Entendido|Perfecto|Muy bien|De acuerdo)[,\s]/i,
-      /^(?:He generado|Aquí está|A continuación|Te presento)[,\s]/i,
-      /^(?:Basándome en|Según|De acuerdo a|Considerando)[,\s]/i,
-    ]
-
-    // Patrones que indican el final de la evaluación (inicio de sugerencias/comentarios)
-    const endPatterns = [
-      /\n{2,}(?:Si necesitas|Si deseas|Si quieres|¿Necesitas|¿Deseas|¿Quieres)/i,
-      /\n{2,}(?:Puedo|Podemos|Puedes)/i,
-      /\n{2,}(?:¿Te gustaría|¿Quieres que|¿Necesitas que)/i,
-      /\n{2,}(?:Nota:|NOTA:|Notas:|NOTAS:)/i,
-      /\n{2,}(?:Sugerencias:|SUGERENCIAS:|Recomendaciones:|RECOMENDACIONES:)/i,
-      /\n{2,}(?:Avísame|Dime|Indícame|Házmelo saber)/i,
-      /\n{2,}(?:Esta evaluación|Este examen|Estas preguntas)/i,
-    ]
-
-    let cleanedText = text
-
-    // Buscar el patrón de inicio de evaluación
-    for (const pattern of patterns) {
-      const match = cleanedText.match(pattern)
-      if (match && match.index !== undefined) {
-        // Extraer desde donde comienza el patrón
-        cleanedText = cleanedText.substring(match.index).trim()
-        break
-      }
-    }
-
-    // Eliminar frases conversacionales del inicio
-    for (const phrase of conversationalPhrases) {
-      cleanedText = cleanedText.replace(phrase, '').trim()
-    }
-
-    // Buscar y eliminar texto después de las sugerencias/comentarios finales
-    for (const endPattern of endPatterns) {
-      const match = cleanedText.match(endPattern)
-      if (match && match.index !== undefined) {
-        // Cortar el texto hasta donde comienzan las sugerencias
-        cleanedText = cleanedText.substring(0, match.index).trim()
-        break
-      }
-    }
-
-    return cleanedText
   }
 
   const handleHabilitarEvaluacion = async () => {
@@ -304,15 +247,7 @@ export default function AgregarEvaluacionPage() {
 
       setMessages((prev) => [...prev, { role: "assistant", content: assistantMessage }])
 
-      // Actualizar las preguntas generadas en el preview
-      // Aplicar filtro para extraer solo la evaluación (sin texto conversacional)
-      const cleanedEvaluation = extractEvaluation(assistantMessage)
-      setGeneratedQuestions(cleanedEvaluation)
-
-      // Automáticamente generar respuestas correctas
-      if (cleanedEvaluation) {
-        await generateCorrectAnswers(cleanedEvaluation)
-      }
+      // NO actualizar el preview automáticamente - el profesor debe presionar el botón
     } catch (error) {
       console.error("Error:", error)
       setMessages((prev) => [
@@ -324,7 +259,7 @@ export default function AgregarEvaluacionPage() {
     }
   }
 
-  const generateCorrectAnswers = async (questions: string) => {
+  const generateCorrectAnswers = async () => {
     setIsGeneratingAnswers(true)
     try {
       const response = await fetch(`${config.apiUrl}/n8n/chat`, {
@@ -345,24 +280,32 @@ export default function AgregarEvaluacionPage() {
       const data = await response.json()
       const answersMessage = data.output || data.response || data.text || data.message || JSON.stringify(data)
 
-      // Agregar mensaje del asistente con las respuestas
-      setMessages((prev) => [...prev,
-        { role: "user", content: "Genera las respuestas correctas" },
-        { role: "assistant", content: answersMessage }
-      ])
-
-      // Limpiar y guardar las respuestas
-      const cleanedAnswers = extractEvaluation(answersMessage)
-      setGeneratedAnswers(cleanedAnswers)
+      // Guardar las respuestas sin limpiar - el profesor puede editarlas
+      setGeneratedAnswers(answersMessage)
     } catch (error) {
       console.error("Error al generar respuestas:", error)
-      setMessages((prev) => [
-        ...prev,
-        { role: "assistant", content: "Error al generar las respuestas. Por favor inténtalo manualmente." },
-      ])
+      alert("Error al generar las respuestas. Por favor inténtalo manualmente.")
     } finally {
       setIsGeneratingAnswers(false)
     }
+  }
+
+  const handleSendToPreview = async () => {
+    // Obtener el último mensaje del asistente
+    const lastAssistantMessage = messages.filter(m => m.role === "assistant").pop()
+
+    if (!lastAssistantMessage) {
+      alert("No hay evaluación generada para enviar al preview")
+      return
+    }
+
+    // Copiar el contenido al preview
+    setGeneratedQuestions(lastAssistantMessage.content)
+    setLastPreviewContent(lastAssistantMessage.content)
+    setShowPreview(true)
+
+    // Generar las respuestas automáticamente
+    await generateCorrectAnswers()
   }
 
   const handleSendMessage = (e: React.FormEvent) => {
@@ -371,6 +314,18 @@ export default function AgregarEvaluacionPage() {
       sendMessageToN8N(inputMessage.trim())
     }
   }
+
+  // Verificar si hay un mensaje del asistente sin enviar al preview
+  // O si hay un mensaje nuevo diferente al último enviado
+  const lastAssistantMessage = messages.filter(m => m.role === "assistant").pop()
+  const hasUnsentAssistantMessage = lastAssistantMessage &&
+    lastAssistantMessage.content !== lastPreviewContent
+
+  // Determinar el texto del botón
+  const isUpdatingPreview = showPreview && hasUnsentAssistantMessage
+  const buttonText = isUpdatingPreview
+    ? "Actualizar Preview con Nueva Evaluación"
+    : "Enviar al Preview y Generar Respuestas"
 
   return (
     <div className="min-h-screen flex flex-col bg-gray-50">
@@ -471,6 +426,25 @@ export default function AgregarEvaluacionPage() {
                     </div>
                   )}
                 </div>
+
+                {/* Botón para enviar al preview */}
+                {hasUnsentAssistantMessage && (
+                  <div className="mb-4">
+                    <Button
+                      onClick={handleSendToPreview}
+                      className="w-full bg-green-600 hover:bg-green-700 text-white"
+                      disabled={isGeneratingAnswers}
+                    >
+                      {isUpdatingPreview ? (
+                        <RefreshCw className="w-4 h-4 mr-2" />
+                      ) : (
+                        <ArrowRight className="w-4 h-4 mr-2" />
+                      )}
+                      {buttonText}
+                    </Button>
+                  </div>
+                )}
+
                 <form onSubmit={handleSendMessage} className="flex gap-2">
                   <Input
                     value={inputMessage}
@@ -490,14 +464,14 @@ export default function AgregarEvaluacionPage() {
           {/* Columna derecha - Preview con dos columnas */}
           <div className="bg-white rounded-lg border-2 border-blue-200 p-6 relative">
             <div className="absolute top-4 right-4 flex gap-2">
-              <Button size="sm" className="bg-blue-600 hover:bg-blue-700 text-white" disabled={!generatedQuestions}>
+              <Button size="sm" className="bg-blue-600 hover:bg-blue-700 text-white" disabled={!showPreview}>
                 <FileSpreadsheet className="w-4 h-4 mr-2" />
                 Exportar a Excel
               </Button>
               <Button
                 size="sm"
                 className="bg-blue-600 hover:bg-blue-700 text-white"
-                disabled={!generatedQuestions}
+                disabled={!showPreview}
                 onClick={handleDownloadPDF}
               >
                 <FileText className="w-4 h-4 mr-2" />
@@ -506,19 +480,22 @@ export default function AgregarEvaluacionPage() {
             </div>
 
             <div className="mt-12 h-full min-h-[400px] overflow-y-auto">
-              {generatedQuestions ? (
+              {showPreview ? (
                 <div className="grid grid-cols-2 gap-4">
-                  {/* Columna de Preguntas */}
+                  {/* Columna de Preguntas - AHORA EDITABLE */}
                   <div className="border-r border-gray-200 pr-4">
                     <h3 className="text-lg font-bold text-slate-800 mb-4 sticky top-0 bg-white pb-2">
                       📝 Preguntas de la Evaluación
                     </h3>
-                    <div className="whitespace-pre-wrap text-slate-700 leading-relaxed text-sm">
-                      {generatedQuestions}
-                    </div>
+                    <textarea
+                      value={generatedQuestions}
+                      onChange={(e) => setGeneratedQuestions(e.target.value)}
+                      className="w-full h-full min-h-[400px] p-3 border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-blue-500 resize-none text-sm whitespace-pre-wrap font-mono"
+                      placeholder="Las preguntas aparecerán aquí. Puedes editarlas."
+                    />
                   </div>
 
-                  {/* Columna de Respuestas */}
+                  {/* Columna de Respuestas - EDITABLE */}
                   <div className="pl-4">
                     <h3 className="text-lg font-bold text-blue-800 mb-4 sticky top-0 bg-white pb-2">
                       ✅ Respuestas Correctas (Pauta)
@@ -528,17 +505,13 @@ export default function AgregarEvaluacionPage() {
                         <Loader2 className="w-6 h-6 animate-spin text-blue-600" />
                         <span className="ml-2 text-slate-600">Generando respuestas...</span>
                       </div>
-                    ) : generatedAnswers ? (
+                    ) : (
                       <textarea
                         value={generatedAnswers}
                         onChange={(e) => setGeneratedAnswers(e.target.value)}
-                        className="w-full h-full min-h-[300px] p-3 border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-blue-500 resize-none text-sm whitespace-pre-wrap font-mono"
+                        className="w-full h-full min-h-[400px] p-3 border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-blue-500 resize-none text-sm whitespace-pre-wrap font-mono"
                         placeholder="Las respuestas correctas aparecerán aquí. Puedes editarlas si es necesario."
                       />
-                    ) : (
-                      <div className="text-slate-500 italic text-sm">
-                        Las respuestas correctas se generarán automáticamente...
-                      </div>
                     )}
                   </div>
                 </div>
@@ -568,7 +541,7 @@ export default function AgregarEvaluacionPage() {
           <Button
             onClick={handleHabilitarEvaluacion}
             className="bg-blue-600 hover:bg-blue-700 text-white"
-            disabled={!generatedQuestions || isEnabling}
+            disabled={!showPreview || isEnabling}
           >
             {isEnabling ? "Habilitando..." : "Habilitar Evaluación"}
           </Button>
