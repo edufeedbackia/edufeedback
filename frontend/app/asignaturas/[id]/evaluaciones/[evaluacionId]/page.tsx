@@ -30,6 +30,7 @@ interface Evaluacion {
   nombre: string
   fecha: string
   hora: string
+  hora_termino?: string
   contenido?: string
   respuestas_correctas?: string
 }
@@ -47,6 +48,7 @@ export default function EvaluacionDetailPage() {
   const [showEditModal, setShowEditModal] = useState(false)
   const [editedAnswers, setEditedAnswers] = useState("")
   const [isSaving, setIsSaving] = useState(false)
+  const [isDeleting, setIsDeleting] = useState(false)
 
   useEffect(() => {
     const fetchData = async () => {
@@ -114,6 +116,12 @@ export default function EvaluacionDetailPage() {
     )
   }
 
+  const handleVerReporteGlobal = () => {
+    router.push(
+      `/asignaturas/${asignaturaId}/evaluaciones/${evaluacionId}/reporte-global`
+    )
+  }
+
   const getNotaDisplay = (alumno: Alumno) => {
     if (alumno.completada === 0) {
       return { text: "Por rendir", color: "text-gray-500" }
@@ -177,6 +185,247 @@ export default function EvaluacionDetailPage() {
     }
   }
 
+  const handleEliminarEvaluacion = async () => {
+    if (!evaluacion) return
+
+    // Contar cuántos alumnos han completado la evaluación
+    const alumnosCompletados = alumnos.filter(a => a.completada === 1).length
+
+    // Confirmación antes de eliminar
+    const confirmar = window.confirm(
+      `¿Estás seguro que deseas eliminar la evaluación "${evaluacion.nombre}"?\n\n` +
+      `Esta acción eliminará:\n` +
+      `- La evaluación\n` +
+      `- Todas las notas y respuestas de los alumnos (${alumnosCompletados} ya han completado esta evaluación)\n` +
+      `- Todo el contenido y pauta de corrección\n\n` +
+      `Esta acción NO se puede deshacer.`
+    )
+
+    if (!confirmar) return
+
+    setIsDeleting(true)
+
+    try {
+      const response = await fetch(`${config.apiUrl}/evaluaciones/${evaluacionId}`, {
+        method: "DELETE",
+      })
+
+      if (!response.ok) {
+        throw new Error("Error al eliminar la evaluación")
+      }
+
+      alert("Evaluación eliminada exitosamente")
+
+      // Redirigir a la página de la asignatura
+      router.push(`/asignaturas/${asignaturaId}`)
+    } catch (error) {
+      console.error("Error al eliminar evaluación:", error)
+      alert("Error al eliminar la evaluación. Por favor, intenta nuevamente.")
+    } finally {
+      setIsDeleting(false)
+    }
+  }
+
+  const handleDescargarPDF = () => {
+    if (!evaluacion || !asignatura) return
+
+    let contenidoHTML = ""
+
+    // Detectar si es evaluación estructurada (JSON) o texto plano
+    let esEstructurada = false
+    let preguntas: any[] = []
+
+    try {
+      const contenidoParsed = JSON.parse(evaluacion.contenido || "{}")
+      if (contenidoParsed.preguntas && Array.isArray(contenidoParsed.preguntas)) {
+        esEstructurada = true
+        preguntas = contenidoParsed.preguntas
+      }
+    } catch {
+      esEstructurada = false
+    }
+
+    if (esEstructurada) {
+      // Generar HTML para evaluación estructurada
+      contenidoHTML = preguntas.map((pregunta, index) => {
+        const esCaso = pregunta.texto.startsWith("CASO:") || pregunta.texto.startsWith("SITUACIÓN:")
+        const etiqueta = esCaso ? pregunta.texto.split(":")[0] : `Pregunta ${pregunta.numero}`
+        const textoPregunta = esCaso ? pregunta.texto.substring(pregunta.texto.indexOf(":") + 1).trim() : pregunta.texto
+
+        let preguntaHTML = `
+          <div style="margin-bottom: 24px; page-break-inside: avoid;">
+            <div style="background-color: ${esCaso ? '#7c3aed' : '#2563eb'}; color: white; padding: 8px 16px; border-radius: 8px; display: inline-block; margin-bottom: 12px; font-weight: 600; font-size: 14px;">
+              ${etiqueta}
+            </div>
+            <p style="font-size: 16px; margin-bottom: 12px; line-height: 1.6;">${textoPregunta}</p>
+            <p style="font-size: 12px; color: #64748b; font-style: italic; margin-bottom: 8px;">
+              ${pregunta.tipo === "alternativa" ? "Selección múltiple" : "Desarrollo"}
+            </p>
+        `
+
+        if (pregunta.tipo === "alternativa" && pregunta.opciones) {
+          preguntaHTML += `<div style="margin-left: 20px; margin-top: 12px;">`
+          pregunta.opciones.forEach((opcion: string, idx: number) => {
+            const letra = String.fromCharCode(65 + idx)
+            preguntaHTML += `
+              <div style="margin-bottom: 8px; padding: 8px; background-color: #f8fafc; border-radius: 4px;">
+                <strong>${letra})</strong> ${opcion}
+              </div>
+            `
+          })
+          preguntaHTML += `</div>`
+        } else {
+          preguntaHTML += `
+            <div style="margin-top: 12px; padding: 12px; background-color: #f0fdf4; border: 1px solid #86efac; border-radius: 4px; min-height: 100px;">
+              <p style="font-size: 12px; color: #15803d; margin-bottom: 8px;">Espacio para respuesta:</p>
+              <div style="border-bottom: 1px solid #d1d5db; margin-bottom: 8px;"></div>
+              <div style="border-bottom: 1px solid #d1d5db; margin-bottom: 8px;"></div>
+              <div style="border-bottom: 1px solid #d1d5db;"></div>
+            </div>
+          `
+        }
+
+        preguntaHTML += `</div>`
+        return preguntaHTML
+      }).join("")
+    } else {
+      // Generar HTML para evaluación en formato texto plano
+      contenidoHTML = `
+        <div style="white-space: pre-wrap; line-height: 1.8; font-size: 14px; padding: 16px; background-color: #f8fafc; border-radius: 8px;">
+          ${evaluacion.contenido}
+        </div>
+      `
+    }
+
+    // Generar el HTML completo del PDF
+    const pdfHTML = `
+      <!DOCTYPE html>
+      <html>
+        <head>
+          <meta charset="utf-8">
+          <title>${evaluacion.nombre}</title>
+          <style>
+            @media print {
+              body { margin: 0; }
+              .no-print { display: none; }
+            }
+            body {
+              font-family: Arial, sans-serif;
+              margin: 20px;
+              color: #334155;
+            }
+            .header {
+              text-align: center;
+              margin-bottom: 30px;
+              padding-bottom: 20px;
+              border-bottom: 3px solid #2563eb;
+            }
+            .header h1 {
+              font-size: 24px;
+              margin: 0;
+              color: #1e40af;
+            }
+            .header h2 {
+              font-size: 18px;
+              margin: 8px 0;
+              color: #475569;
+            }
+            .info-section {
+              display: grid;
+              grid-template-columns: 1fr 1fr 1fr;
+              gap: 16px;
+              margin-bottom: 24px;
+              padding: 16px;
+              background-color: #eff6ff;
+              border-radius: 8px;
+            }
+            .info-item {
+              font-size: 14px;
+            }
+            .info-item strong {
+              color: #1e40af;
+            }
+            .instrucciones {
+              background-color: #2563eb;
+              color: white;
+              padding: 16px;
+              border-radius: 8px;
+              margin-bottom: 24px;
+            }
+            .instrucciones h3 {
+              margin: 0 0 12px 0;
+              font-size: 16px;
+            }
+            .instrucciones p {
+              margin: 0;
+              line-height: 1.6;
+              font-size: 14px;
+            }
+          </style>
+        </head>
+        <body>
+          <div class="header">
+            <h1>Universidad de Valparaíso</h1>
+            <h2>${asignatura.nombre}</h2>
+          </div>
+
+          <div class="info-section">
+            <div class="info-item">
+              <strong>Evaluación:</strong> ${evaluacion.nombre}
+            </div>
+            <div class="info-item">
+              <strong>Fecha:</strong> ${evaluacion.fecha}
+            </div>
+            <div class="info-item">
+              <strong>Hora:</strong> ${evaluacion.hora}${evaluacion.hora_termino ? ` - ${evaluacion.hora_termino}` : ''}
+            </div>
+          </div>
+
+          <div class="info-section">
+            <div class="info-item">
+              <strong>Nombre:</strong> _____________________________
+            </div>
+            <div class="info-item">
+              <strong>RUT:</strong> _____________________________
+            </div>
+            <div class="info-item">
+              <strong>Nota:</strong> _____________________________
+            </div>
+          </div>
+
+          <div class="instrucciones">
+            <h3>Instrucciones</h3>
+            <p>
+              Lee cuidadosamente cada pregunta y proporciona tu respuesta en el espacio correspondiente.
+              Asegúrate de responder todas las preguntas antes de entregar la evaluación.
+              ${esEstructurada ? "Para preguntas de alternativa, marca claramente tu respuesta." : ""}
+            </p>
+          </div>
+
+          <div>
+            ${contenidoHTML}
+          </div>
+
+          <div class="no-print" style="margin-top: 30px; text-align: center;">
+            <button onclick="window.print()" style="padding: 12px 24px; background-color: #2563eb; color: white; border: none; border-radius: 6px; font-size: 16px; cursor: pointer;">
+              Imprimir / Guardar como PDF
+            </button>
+            <button onclick="window.close()" style="padding: 12px 24px; background-color: #64748b; color: white; border: none; border-radius: 6px; font-size: 16px; cursor: pointer; margin-left: 12px;">
+              Cerrar
+            </button>
+          </div>
+        </body>
+      </html>
+    `
+
+    // Abrir en nueva ventana y mostrar
+    const ventana = window.open("", "_blank")
+    if (ventana) {
+      ventana.document.write(pdfHTML)
+      ventana.document.close()
+    }
+  }
+
   return (
     <div className="min-h-screen flex flex-col bg-gray-50">
       <Header />
@@ -211,25 +460,54 @@ export default function EvaluacionDetailPage() {
                 readOnly
               />
             </div>
-            <div>
-              <label className="block text-sm font-medium text-slate-700 mb-2">Hora de la evaluación:</label>
-              <input
-                type="text"
-                value={evaluacion.hora}
-                className="w-full px-3 py-2 border border-blue-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-                readOnly
-              />
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-2">Hora de inicio:</label>
+                <input
+                  type="text"
+                  value={evaluacion.hora}
+                  className="w-full px-3 py-2 border border-blue-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  readOnly
+                />
+              </div>
+              {evaluacion.hora_termino && (
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-2">Hora de término:</label>
+                  <input
+                    type="text"
+                    value={evaluacion.hora_termino}
+                    className="w-full px-3 py-2 border border-blue-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    readOnly
+                  />
+                </div>
+              )}
             </div>
           </div>
 
-          {/* Botón para editar pauta de corrección */}
-          <div className="mb-6 flex justify-end">
+          {/* Botones para editar pauta y descargar PDF */}
+          <div className="mb-6 flex justify-between items-center">
             <Button
-              onClick={handleEditarPauta}
-              className="bg-blue-600 hover:bg-blue-700 text-white"
+              onClick={handleEliminarEvaluacion}
+              disabled={isDeleting}
+              variant="destructive"
+              className="px-6 py-3 rounded-lg font-medium"
             >
-              📝 Editar Pauta de Corrección
+              {isDeleting ? "Eliminando..." : "🗑️ Eliminar Evaluación"}
             </Button>
+            <div className="flex gap-3">
+              <Button
+                onClick={handleDescargarPDF}
+                className="bg-green-600 hover:bg-green-700 text-white"
+              >
+                📄 Descargar PDF
+              </Button>
+              <Button
+                onClick={handleEditarPauta}
+                className="bg-blue-600 hover:bg-blue-700 text-white"
+              >
+                📝 Editar Pauta de Corrección
+              </Button>
+            </div>
           </div>
 
           <div className="bg-white rounded-lg shadow-sm overflow-hidden">
@@ -246,30 +524,56 @@ export default function EvaluacionDetailPage() {
                   No hay alumnos inscritos en esta asignatura
                 </div>
               ) : (
-                alumnos.map((alumno) => {
-                  const notaDisplay = getNotaDisplay(alumno)
-                  return (
-                    <div key={alumno.id} className="px-6 py-4 hover:bg-gray-50">
-                      <div className="grid grid-cols-3 gap-4 items-center">
-                        <div className="text-slate-700">{alumno.nombre}</div>
-                        <div className={`text-center font-medium ${notaDisplay.color}`}>
-                          {notaDisplay.text}
-                        </div>
-                        <div className="text-center">
-                          <Button
-                            onClick={() => handleVerReporte(alumno.id, alumno.nombre, alumno.nota)}
-                            variant="outline"
-                            size="sm"
-                            className="border-blue-500 text-blue-600 hover:bg-blue-50"
-                            disabled={alumno.completada === 0}
-                          >
-                            Ver Reporte
-                          </Button>
-                        </div>
+                <>
+                  {/* Fila de Evaluación Global */}
+                  <div className="px-6 py-4 bg-blue-50 border-b-2 border-blue-300">
+                    <div className="grid grid-cols-3 gap-4 items-center">
+                      <div className="text-blue-900 font-bold flex items-center gap-2">
+                        📊 Evaluación Global del Curso
+                      </div>
+                      <div className="text-center font-medium text-blue-700">
+                        {alumnos.filter(a => a.completada === 1).length} de {alumnos.length} completadas
+                      </div>
+                      <div className="text-center">
+                        <Button
+                          onClick={handleVerReporteGlobal}
+                          variant="outline"
+                          size="sm"
+                          className="border-blue-600 text-blue-700 hover:bg-blue-100 font-medium"
+                          disabled={alumnos.filter(a => a.completada === 1).length === 0}
+                        >
+                          Ver Reporte Global
+                        </Button>
                       </div>
                     </div>
-                  )
-                })
+                  </div>
+
+                  {/* Lista de alumnos */}
+                  {alumnos.map((alumno) => {
+                    const notaDisplay = getNotaDisplay(alumno)
+                    return (
+                      <div key={alumno.id} className="px-6 py-4 hover:bg-gray-50">
+                        <div className="grid grid-cols-3 gap-4 items-center">
+                          <div className="text-slate-700">{alumno.nombre}</div>
+                          <div className={`text-center font-medium ${notaDisplay.color}`}>
+                            {notaDisplay.text}
+                          </div>
+                          <div className="text-center">
+                            <Button
+                              onClick={() => handleVerReporte(alumno.id, alumno.nombre, alumno.nota)}
+                              variant="outline"
+                              size="sm"
+                              className="border-blue-500 text-blue-600 hover:bg-blue-50"
+                              disabled={alumno.completada === 0}
+                            >
+                              Ver Reporte
+                            </Button>
+                          </div>
+                        </div>
+                      </div>
+                    )
+                  })}
+                </>
               )}
             </div>
           </div>

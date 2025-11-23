@@ -1,6 +1,7 @@
 from fastapi import APIRouter, HTTPException, status
 from ..models.schemas import LoginRequest, LoginResponse, RegistroConTokenRequest, RegistroConTokenResponse
 from ..config.database import get_db
+from ..services.email_service import enviar_bienvenida
 import hashlib
 from datetime import datetime, timezone
 import psycopg2.errors
@@ -151,7 +152,23 @@ def registro_con_token(registro: RegistroConTokenRequest):
                 (invitacion_id,)
             )
 
+            # 7. Obtener nombre de la asignatura para el correo
+            cursor.execute("SELECT nombre FROM asignatura WHERE id = %s", (asignatura_id,))
+            asignatura = cursor.fetchone()
+            asignatura_nombre = asignatura['nombre'] if asignatura else "tu asignatura"
+
             conn.commit()
+
+            # 8. Enviar correo de bienvenida (no bloquear si falla)
+            try:
+                enviar_bienvenida(
+                    correo=correo,
+                    alumno_nombre=registro.nombre,
+                    asignatura_nombre=asignatura_nombre
+                )
+            except Exception as e:
+                # Log el error pero no falla el registro
+                print(f"No se pudo enviar correo de bienvenida a {correo}: {str(e)}")
 
             return RegistroConTokenResponse(
                 success=True,

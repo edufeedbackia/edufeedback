@@ -25,9 +25,23 @@ interface ReporteData {
   alumno_nombre: string
   fecha: string
   hora: string
+  hora_termino?: string
   nota: number
   respuestas_alumno: string
   reporte: Reporte
+}
+
+interface Pregunta {
+  numero: number
+  texto: string
+  tipo: "alternativa" | "desarrollo"
+  opciones?: string[]
+  respuesta_correcta?: string
+}
+
+interface EvaluacionContenido {
+  contenido: string
+  respuestas_correctas: string
 }
 
 export default function ReporteEvaluacionPage({
@@ -41,6 +55,9 @@ export default function ReporteEvaluacionPage({
 
   const [reporteData, setReporteData] = useState<ReporteData | null>(null)
   const [loading, setLoading] = useState(true)
+  const [preguntas, setPreguntas] = useState<Pregunta[]>([])
+  const [esEstructurada, setEsEstructurada] = useState(false)
+  const [respuestasCorrectas, setRespuestasCorrectas] = useState<Record<string, string>>({})
 
   useEffect(() => {
     const fetchReporte = async () => {
@@ -70,6 +87,36 @@ export default function ReporteEvaluacionPage({
         if (reporteRes.ok) {
           const data = await reporteRes.json()
           setReporteData(data)
+        }
+
+        // Obtener contenido de la evaluación (preguntas y respuestas correctas)
+        const contenidoRes = await fetch(`${config.apiUrl}/evaluaciones/${evaluacionId}/contenido`)
+
+        if (contenidoRes.ok) {
+          const contenidoData: EvaluacionContenido = await contenidoRes.json()
+
+          // Intentar parsear el contenido como JSON estructurado
+          try {
+            const contenidoParsed = JSON.parse(contenidoData.contenido)
+            if (contenidoParsed.preguntas && Array.isArray(contenidoParsed.preguntas)) {
+              setEsEstructurada(true)
+
+              // Parsear respuestas correctas
+              const respuestasCorrectasParsed = JSON.parse(contenidoData.respuestas_correctas || "{}")
+
+              // Agregar respuesta correcta a cada pregunta
+              const preguntasConRespuestas = contenidoParsed.preguntas.map((p: Pregunta) => ({
+                ...p,
+                respuesta_correcta: respuestasCorrectasParsed[p.numero.toString()] || ""
+              }))
+
+              setPreguntas(preguntasConRespuestas)
+              setRespuestasCorrectas(respuestasCorrectasParsed)
+            }
+          } catch (e) {
+            // Si no es JSON válido, es evaluación en formato texto plano
+            setEsEstructurada(false)
+          }
         }
       } catch (error) {
         console.error("Error al cargar reporte:", error)
@@ -114,6 +161,92 @@ export default function ReporteEvaluacionPage({
       return `<ul style="margin: 10px 0; padding-left: 20px;">
         ${items.map(item => `<li style="margin: 8px 0;">${item}</li>`).join('')}
       </ul>`
+    }
+
+    // Generar HTML de comparación de respuestas si la evaluación es estructurada
+    let comparacionRespuestasHTML = ''
+    if (esEstructurada && preguntas.length > 0 && reporteData.respuestas_alumno) {
+      const respuestasAlumno = JSON.parse(reporteData.respuestas_alumno)
+
+      const preguntasHTML = preguntas.map((pregunta) => {
+        const respuestaAlumno = respuestasAlumno[pregunta.numero.toString()] || "Sin respuesta"
+        const respuestaCorrecta = pregunta.respuesta_correcta || ""
+        const esCorrecta = pregunta.tipo === "alternativa"
+          ? respuestaAlumno.trim().toUpperCase() === respuestaCorrecta.trim().toUpperCase()
+          : null
+
+        const esCaso = pregunta.texto.startsWith("CASO:") || pregunta.texto.startsWith("SITUACIÓN:")
+        const etiqueta = esCaso ? pregunta.texto.split(":")[0] : `Pregunta ${pregunta.numero}`
+        const textoPregunta = esCaso
+          ? pregunta.texto.substring(pregunta.texto.indexOf(":") + 1).trim()
+          : pregunta.texto
+
+        return `
+          <div style="margin-bottom: 20px; padding: 15px; border-left: 4px solid ${esCorrecta === true ? '#16a34a' : esCorrecta === false ? '#dc2626' : '#2563eb'}; background-color: ${esCorrecta === true ? '#f0fdf4' : esCorrecta === false ? '#fef2f2' : '#eff6ff'}; border-radius: 8px; page-break-inside: avoid;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+              <span style="background-color: ${esCaso ? '#9333ea' : '#2563eb'}; color: white; padding: 6px 12px; border-radius: 12px; font-size: 12px; font-weight: 600;">
+                ${etiqueta}
+              </span>
+              ${esCorrecta !== null ? `
+                <span style="background-color: ${esCorrecta ? '#16a34a' : '#dc2626'}; color: white; padding: 6px 12px; border-radius: 12px; font-size: 12px; font-weight: 600;">
+                  ${esCorrecta ? '✓ Correcta' : '✗ Incorrecta'}
+                </span>
+              ` : ''}
+            </div>
+
+            <p style="margin: 10px 0; font-weight: 500; color: #334155;">${textoPregunta}</p>
+            <p style="font-size: 11px; color: #64748b; font-style: italic; margin: 5px 0;">
+              ${pregunta.tipo === "alternativa" ? "Selección múltiple" : "Desarrollo"}
+            </p>
+
+            ${pregunta.tipo === "alternativa" && pregunta.opciones ? `
+              <div style="margin: 10px 0 10px 20px;">
+                ${pregunta.opciones.map((opcion, idx) => {
+                  const letra = String.fromCharCode(65 + idx)
+                  const esRespuestaAlumno = letra === respuestaAlumno.trim().toUpperCase()
+                  const esRespuestaCorrecta = letra === respuestaCorrecta.trim().toUpperCase()
+
+                  return `
+                    <div style="padding: 6px; margin-bottom: 4px; background-color: ${esRespuestaCorrecta ? '#dcfce7' : esRespuestaAlumno ? '#fee2e2' : 'white'}; border: 1px solid ${esRespuestaCorrecta ? '#86efac' : esRespuestaAlumno ? '#fca5a5' : '#e2e8f0'}; border-radius: 4px;">
+                      <strong>${letra})</strong> ${opcion}
+                      ${esRespuestaCorrecta ? ' <span style="color: #16a34a; font-weight: bold;">✓ Correcta</span>' : ''}
+                      ${esRespuestaAlumno && !esRespuestaCorrecta ? ' <span style="color: #dc2626; font-weight: bold;">Tu respuesta</span>' : ''}
+                    </div>
+                  `
+                }).join('')}
+              </div>
+            ` : ''}
+
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-top: 15px;">
+              <div style="padding: 12px; background-color: ${esCorrecta === false ? '#fef2f2' : '#f8fafc'}; border: 1px solid ${esCorrecta === false ? '#fca5a5' : '#cbd5e1'}; border-radius: 6px;">
+                <p style="font-size: 10px; font-weight: 600; color: #64748b; margin: 0 0 8px 0; text-transform: uppercase;">Tu respuesta:</p>
+                <p style="margin: 0; font-weight: ${pregunta.tipo === "alternativa" ? 'bold' : 'normal'}; font-size: ${pregunta.tipo === "alternativa" ? '18px' : '12px'}; color: ${esCorrecta ? '#16a34a' : esCorrecta === false ? '#dc2626' : '#334155'}; white-space: pre-wrap;">
+                  ${respuestaAlumno}
+                </p>
+              </div>
+
+              <div style="padding: 12px; background-color: #f0fdf4; border: 1px solid #86efac; border-radius: 6px;">
+                <p style="font-size: 10px; font-weight: 600; color: #15803d; margin: 0 0 8px 0; text-transform: uppercase;">Respuesta correcta:</p>
+                <p style="margin: 0; font-weight: ${pregunta.tipo === "alternativa" ? 'bold' : 'normal'}; font-size: ${pregunta.tipo === "alternativa" ? '18px' : '12px'}; color: #16a34a; white-space: pre-wrap;">
+                  ${respuestaCorrecta}
+                </p>
+              </div>
+            </div>
+          </div>
+        `
+      }).join('')
+
+      comparacionRespuestasHTML = `
+        <div class="section" style="background: white; border: 1px solid #e2e8f0; margin: 25px 0; padding: 20px; border-radius: 8px;">
+          <div class="section-title" style="font-size: 18px; font-weight: bold; margin-bottom: 15px; color: #1e293b;">
+            📋 Revisión de Respuestas
+          </div>
+          <p style="font-size: 12px; color: #64748b; margin-bottom: 20px;">
+            A continuación puedes ver tus respuestas comparadas con las respuestas correctas:
+          </p>
+          ${preguntasHTML}
+        </div>
+      `
     }
 
     const htmlContent = `
@@ -221,6 +354,8 @@ export default function ReporteEvaluacionPage({
             <div class="nota-label">${getNotaLabel(reporteData.nota)}</div>
             ${reporte.puntaje_porcentaje > 0 ? `<p style="margin-top: 10px; color: #64748b;">Puntaje: ${reporte.puntaje_porcentaje}%</p>` : ''}
           </div>
+
+          ${comparacionRespuestasHTML}
 
           ${reporte.retroalimentacion_general ? `
             <div class="section bg-blue">
@@ -354,6 +489,126 @@ export default function ReporteEvaluacionPage({
             </p>
           )}
         </div>
+
+        {/* Comparación de Respuestas */}
+        {esEstructurada && preguntas.length > 0 && reporteData.respuestas_alumno && (() => {
+          const respuestasAlumno = JSON.parse(reporteData.respuestas_alumno)
+
+          return (
+            <div className="bg-white rounded-lg border border-gray-200 p-6 mb-6">
+              <h3 className="text-xl font-bold text-slate-800 mb-4 flex items-center gap-2">
+                <span>📋</span>
+                Revisión de Respuestas
+              </h3>
+              <p className="text-sm text-slate-600 mb-6">
+                A continuación puedes ver tus respuestas comparadas con las respuestas correctas:
+              </p>
+
+              <div className="space-y-4">
+                {preguntas.map((pregunta) => {
+                  const respuestaAlumno = respuestasAlumno[pregunta.numero.toString()] || ""
+                  const respuestaCorrecta = pregunta.respuesta_correcta || ""
+                  const esCorrecta = pregunta.tipo === "alternativa"
+                    ? respuestaAlumno.trim().toUpperCase() === respuestaCorrecta.trim().toUpperCase()
+                    : null // Para desarrollo, no podemos comparar simplemente
+
+                  const esCaso = pregunta.texto.startsWith("CASO:") || pregunta.texto.startsWith("SITUACIÓN:")
+                  const etiqueta = esCaso ? pregunta.texto.split(":")[0] : `Pregunta ${pregunta.numero}`
+                  const textoPregunta = esCaso
+                    ? pregunta.texto.substring(pregunta.texto.indexOf(":") + 1).trim()
+                    : pregunta.texto
+
+                  return (
+                    <div
+                      key={pregunta.numero}
+                      className={`border-l-4 ${esCorrecta === true ? 'border-green-500 bg-green-50' : esCorrecta === false ? 'border-red-500 bg-red-50' : 'border-blue-500 bg-blue-50'} rounded-lg p-5`}
+                    >
+                      {/* Encabezado de la pregunta */}
+                      <div className="flex items-center justify-between mb-3">
+                        <span className={`inline-block ${esCaso ? 'bg-purple-600' : 'bg-blue-600'} text-white px-3 py-1 rounded-full text-sm font-semibold`}>
+                          {etiqueta}
+                        </span>
+                        {esCorrecta !== null && (
+                          <span className={`inline-flex items-center gap-1 px-3 py-1 rounded-full text-sm font-semibold ${esCorrecta ? 'bg-green-600 text-white' : 'bg-red-600 text-white'}`}>
+                            {esCorrecta ? '✓ Correcta' : '✗ Incorrecta'}
+                          </span>
+                        )}
+                      </div>
+
+                      {/* Texto de la pregunta */}
+                      <div className="mb-4">
+                        <MathRenderer content={textoPregunta} className="text-slate-700 font-medium" />
+                        <p className="text-xs text-slate-500 mt-1 italic">
+                          {pregunta.tipo === "alternativa" ? "Selección múltiple" : "Desarrollo"}
+                        </p>
+                      </div>
+
+                      {/* Opciones (si es alternativa) */}
+                      {pregunta.tipo === "alternativa" && pregunta.opciones && (
+                        <div className="mb-4 ml-4">
+                          {pregunta.opciones.map((opcion, idx) => {
+                            const letra = String.fromCharCode(65 + idx)
+                            const esRespuestaAlumno = letra === respuestaAlumno.trim().toUpperCase()
+                            const esRespuestaCorrecta = letra === respuestaCorrecta.trim().toUpperCase()
+
+                            return (
+                              <div
+                                key={idx}
+                                className={`flex items-start gap-2 p-2 rounded mb-1 ${
+                                  esRespuestaCorrecta ? 'bg-green-100 border border-green-300' :
+                                  esRespuestaAlumno ? 'bg-red-100 border border-red-300' :
+                                  'bg-white border border-gray-200'
+                                }`}
+                              >
+                                <span className="font-bold text-slate-700">{letra})</span>
+                                <span className="flex-1 text-slate-700">{opcion}</span>
+                                {esRespuestaCorrecta && <span className="text-green-600 font-bold">✓ Correcta</span>}
+                                {esRespuestaAlumno && !esRespuestaCorrecta && <span className="text-red-600 font-bold">Tu respuesta</span>}
+                              </div>
+                            )
+                          })}
+                        </div>
+                      )}
+
+                      {/* Respuestas (texto) */}
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-4">
+                        {/* Tu respuesta */}
+                        <div className={`p-4 rounded-lg border ${esCorrecta === false ? 'bg-red-50 border-red-200' : 'bg-gray-50 border-gray-200'}`}>
+                          <p className="text-xs font-semibold text-slate-600 mb-2 uppercase">Tu respuesta:</p>
+                          {pregunta.tipo === "alternativa" ? (
+                            <p className={`text-2xl font-bold ${esCorrecta ? 'text-green-600' : 'text-red-600'}`}>
+                              {respuestaAlumno || "Sin respuesta"}
+                            </p>
+                          ) : (
+                            <MathRenderer
+                              content={respuestaAlumno || "Sin respuesta"}
+                              className="text-slate-700 text-sm whitespace-pre-wrap"
+                            />
+                          )}
+                        </div>
+
+                        {/* Respuesta correcta */}
+                        <div className="p-4 rounded-lg bg-green-50 border border-green-200">
+                          <p className="text-xs font-semibold text-green-800 mb-2 uppercase">Respuesta correcta:</p>
+                          {pregunta.tipo === "alternativa" ? (
+                            <p className="text-2xl font-bold text-green-600">
+                              {respuestaCorrecta}
+                            </p>
+                          ) : (
+                            <MathRenderer
+                              content={respuestaCorrecta}
+                              className="text-slate-700 text-sm whitespace-pre-wrap"
+                            />
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+            </div>
+          )
+        })()}
 
         {/* Retroalimentación general */}
         {reporte.retroalimentacion_general && (

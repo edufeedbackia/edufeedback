@@ -11,6 +11,7 @@ interface Evaluacion {
   nombre: string
   fecha: string
   hora: string
+  hora_termino?: string
   contenido: string
   asignatura_id: number
 }
@@ -18,6 +19,13 @@ interface Evaluacion {
 interface Asignatura {
   id: number
   nombre: string
+}
+
+interface Pregunta {
+  numero: number
+  texto: string
+  tipo: "alternativa" | "desarrollo"
+  opciones?: string[]
 }
 
 export default function TomarEvaluacionPage({
@@ -35,6 +43,8 @@ export default function TomarEvaluacionPage({
   const [respuestas, setRespuestas] = useState<Record<string, string>>({})
   const [loading, setLoading] = useState(true)
   const [submitting, setSubmitting] = useState(false)
+  const [preguntas, setPreguntas] = useState<Pregunta[]>([])
+  const [esEstructurada, setEsEstructurada] = useState(false)
 
   useEffect(() => {
     const fetchData = async () => {
@@ -51,6 +61,18 @@ export default function TomarEvaluacionPage({
         if (evaluacionRes.ok) {
           const evaluacionData = await evaluacionRes.json()
           setEvaluacion(evaluacionData)
+
+          // Intentar parsear el contenido como JSON estructurado
+          try {
+            const contenidoParsed = JSON.parse(evaluacionData.contenido)
+            if (contenidoParsed.preguntas && Array.isArray(contenidoParsed.preguntas)) {
+              setPreguntas(contenidoParsed.preguntas)
+              setEsEstructurada(true)
+            }
+          } catch {
+            // Si no es JSON válido, es evaluación en formato texto plano (antigua)
+            setEsEstructurada(false)
+          }
         }
       } catch (error) {
         console.error("Error al cargar datos:", error)
@@ -79,12 +101,25 @@ export default function TomarEvaluacionPage({
   const handleEnviar = async () => {
     if (submitting) return
 
-    // Validar que se haya escrito algo en las respuestas
-    const respuestaCompleta = respuestas["respuesta_completa"] || ""
+    // Validar según el tipo de evaluación
+    if (esEstructurada) {
+      // Validar que todas las preguntas hayan sido respondidas
+      const preguntasSinResponder = preguntas.filter(p => !respuestas[p.numero.toString()] || !respuestas[p.numero.toString()].trim())
 
-    if (!respuestaCompleta.trim()) {
-      showToast("Por favor escribe tus respuestas antes de enviar", "warning")
-      return
+      if (preguntasSinResponder.length > 0) {
+        showToast(
+          `Por favor responde todas las preguntas. Faltan: ${preguntasSinResponder.map(p => p.numero).join(", ")}`,
+          "warning"
+        )
+        return
+      }
+    } else {
+      // Validación para evaluaciones en formato texto plano (antiguas)
+      const respuestaCompleta = respuestas["respuesta_completa"] || ""
+      if (!respuestaCompleta.trim()) {
+        showToast("Por favor escribe tus respuestas antes de enviar", "warning")
+        return
+      }
     }
 
     setSubmitting(true)
@@ -200,22 +235,82 @@ export default function TomarEvaluacionPage({
 
         {/* Formulario de evaluación */}
         <div className="bg-white rounded-lg border border-gray-200 p-6">
-          <div className="space-y-8">
-            <div className="whitespace-pre-wrap text-slate-700 leading-relaxed mb-6">
-              <strong className="block mb-4 text-lg">Contenido de la Evaluación:</strong>
-              {evaluacion.contenido}
-            </div>
+          {esEstructurada ? (
+            <div className="space-y-6">
+              <h2 className="text-xl font-bold text-slate-800 mb-6">Preguntas de la Evaluación</h2>
+              {preguntas.map((pregunta, index) => {
+                const esCaso = pregunta.texto.startsWith("CASO:") || pregunta.texto.startsWith("SITUACIÓN:")
+                const etiquetaPregunta = esCaso ? pregunta.texto.split(":")[0] : `Pregunta ${pregunta.numero}`
+                const textoPregunta = esCaso ? pregunta.texto.substring(pregunta.texto.indexOf(":") + 1).trim() : pregunta.texto
 
-            <div className="border-t border-gray-200 pt-6">
-              <h3 className="font-semibold text-slate-800 mb-4">Tus Respuestas:</h3>
-              <textarea
-                placeholder="Escribe todas tus respuestas aquí (indica el número de pregunta antes de cada respuesta)..."
-                value={respuestas["respuesta_completa"] || ""}
-                onChange={(e) => handleRespuestaAbierta("respuesta_completa", e.target.value)}
-                className="w-full h-64 p-4 border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-blue-500 resize-none font-mono text-sm"
-              />
+                return (
+                <div key={pregunta.numero} className="border border-gray-300 rounded-lg p-5 bg-gray-50">
+                  <div className="mb-4">
+                    <span className={`inline-block ${esCaso ? 'bg-purple-600' : 'bg-blue-600'} text-white px-3 py-1 rounded-full text-sm font-semibold mb-2`}>
+                      {etiquetaPregunta}
+                    </span>
+                    <p className="text-slate-700 text-lg mt-2">{textoPregunta}</p>
+                    <span className="inline-block mt-2 text-xs text-slate-500 italic">
+                      {pregunta.tipo === "alternativa" ? "Selección múltiple" : "Desarrollo"}
+                    </span>
+                  </div>
+
+                  {pregunta.tipo === "alternativa" ? (
+                    <div className="space-y-2 bg-white p-4 rounded border border-blue-200">
+                      <p className="text-sm font-medium text-slate-700 mb-3">Selecciona la opción correcta:</p>
+                      {pregunta.opciones?.map((opcion, opcionIndex) => (
+                        <label
+                          key={opcionIndex}
+                          className="flex items-start cursor-pointer p-3 rounded hover:bg-blue-50 transition-colors border border-transparent hover:border-blue-300"
+                        >
+                          <input
+                            type="radio"
+                            name={`pregunta-${pregunta.numero}`}
+                            value={String.fromCharCode(65 + opcionIndex)}
+                            checked={respuestas[pregunta.numero.toString()] === String.fromCharCode(65 + opcionIndex)}
+                            onChange={(e) => handleRespuestaMultiple(pregunta.numero.toString(), e.target.value)}
+                            className="mt-1 mr-3 flex-shrink-0"
+                          />
+                          <span className="text-slate-700">
+                            <strong className="mr-2">{String.fromCharCode(65 + opcionIndex)})</strong>
+                            {opcion}
+                          </span>
+                        </label>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="bg-white p-4 rounded border border-green-200">
+                      <p className="text-sm font-medium text-slate-700 mb-3">Escribe tu respuesta:</p>
+                      <textarea
+                        placeholder="Desarrolla tu respuesta aquí..."
+                        value={respuestas[pregunta.numero.toString()] || ""}
+                        onChange={(e) => handleRespuestaAbierta(pregunta.numero.toString(), e.target.value)}
+                        className="w-full h-32 p-3 border border-gray-300 rounded-md focus:ring-2 focus:ring-green-500 focus:border-green-500 resize-none"
+                      />
+                    </div>
+                  )}
+                </div>
+                )
+              })}
             </div>
-          </div>
+          ) : (
+            <div className="space-y-8">
+              <div className="whitespace-pre-wrap text-slate-700 leading-relaxed mb-6">
+                <strong className="block mb-4 text-lg">Contenido de la Evaluación:</strong>
+                {evaluacion.contenido}
+              </div>
+
+              <div className="border-t border-gray-200 pt-6">
+                <h3 className="font-semibold text-slate-800 mb-4">Tus Respuestas:</h3>
+                <textarea
+                  placeholder="Escribe todas tus respuestas aquí (indica el número de pregunta antes de cada respuesta)..."
+                  value={respuestas["respuesta_completa"] || ""}
+                  onChange={(e) => handleRespuestaAbierta("respuesta_completa", e.target.value)}
+                  className="w-full h-64 p-4 border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-blue-500 resize-none font-mono text-sm"
+                />
+              </div>
+            </div>
+          )}
 
           {/* Botones de acción */}
           <div className="flex justify-center gap-4 mt-8 pt-6 border-t border-gray-100">

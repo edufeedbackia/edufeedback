@@ -2,20 +2,71 @@ from fastapi import APIRouter, HTTPException, status
 from typing import List
 from ..models.schemas import EvaluacionCreate, EvaluacionResponse, NotaCreate, NotaResponse, EvaluacionHabilitarCreate, EvaluacionSubmitCreate
 from ..config.database import get_db
-from ..services.openai_service import corregir_evaluacion
+from ..services.openai_service import corregir_evaluacion, generar_reporte_global_curso
+from datetime import datetime, date, time
 import json
 
 router = APIRouter(prefix="/evaluaciones", tags=["evaluaciones"])
 
+def validar_fecha_hora_evaluacion(fecha_str: str, hora_inicio_str: str, hora_termino_str: str):
+    """
+    Valida que:
+    1. La fecha sea mayor o igual a la fecha actual
+    2. La hora de inicio sea mayor a la hora actual (si la fecha es hoy)
+    3. La hora de término sea mayor a la hora de inicio
+    """
+    try:
+        # Parsear fecha y horas
+        fecha_eval = datetime.strptime(fecha_str, "%Y-%m-%d").date()
+        hora_inicio = datetime.strptime(hora_inicio_str, "%H:%M:%S").time()
+        hora_termino = datetime.strptime(hora_termino_str, "%H:%M:%S").time()
+
+        # Obtener fecha y hora actual
+        ahora = datetime.now()
+        fecha_actual = ahora.date()
+        hora_actual = ahora.time()
+
+        # Validar que la fecha no sea anterior a hoy
+        if fecha_eval < fecha_actual:
+            raise HTTPException(
+                status_code=400,
+                detail="La fecha de la evaluación debe ser igual o posterior a la fecha actual"
+            )
+
+        # Si la fecha es hoy, validar que la hora de inicio sea futura
+        if fecha_eval == fecha_actual and hora_inicio <= hora_actual:
+            raise HTTPException(
+                status_code=400,
+                detail="La hora de inicio debe ser posterior a la hora actual"
+            )
+
+        # Validar que la hora de término sea posterior a la hora de inicio
+        if hora_termino <= hora_inicio:
+            raise HTTPException(
+                status_code=400,
+                detail="La hora de término debe ser posterior a la hora de inicio"
+            )
+
+        return True
+
+    except ValueError as e:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Formato de fecha u hora inválido: {str(e)}"
+        )
+
 @router.post("/", response_model=EvaluacionResponse, status_code=status.HTTP_201_CREATED)
 def crear_evaluacion(evaluacion: EvaluacionCreate):
     """Crear una nueva evaluación."""
+    # Validar fecha y horas
+    validar_fecha_hora_evaluacion(evaluacion.fecha, evaluacion.hora, evaluacion.hora_termino)
+
     with get_db() as conn:
         cursor = conn.cursor()
         try:
             cursor.execute(
-                "INSERT INTO evaluacion (asignatura_id, nombre, fecha, hora) VALUES (%s, %s, %s, %s) RETURNING id",
-                (evaluacion.asignatura_id, evaluacion.nombre, evaluacion.fecha, evaluacion.hora)
+                "INSERT INTO evaluacion (asignatura_id, nombre, fecha, hora, hora_termino) VALUES (%s, %s, %s, %s, %s) RETURNING id",
+                (evaluacion.asignatura_id, evaluacion.nombre, evaluacion.fecha, evaluacion.hora, evaluacion.hora_termino)
             )
             evaluacion_id = cursor.fetchone()['id']
             cursor.execute("SELECT * FROM evaluacion WHERE id = %s", (evaluacion_id,))
@@ -91,11 +142,14 @@ def actualizar_respuestas_correctas(evaluacion_id: int, respuestas: dict):
 @router.put("/{evaluacion_id}", response_model=EvaluacionResponse)
 def actualizar_evaluacion(evaluacion_id: int, evaluacion: EvaluacionCreate):
     """Actualizar una evaluación."""
+    # Validar fecha y horas
+    validar_fecha_hora_evaluacion(evaluacion.fecha, evaluacion.hora, evaluacion.hora_termino)
+
     with get_db() as conn:
         cursor = conn.cursor()
         cursor.execute(
-            "UPDATE evaluacion SET nombre = %s, fecha = %s, hora = %s, asignatura_id = %s WHERE id = %s",
-            (evaluacion.nombre, evaluacion.fecha, evaluacion.hora, evaluacion.asignatura_id, evaluacion_id)
+            "UPDATE evaluacion SET nombre = %s, fecha = %s, hora = %s, hora_termino = %s, asignatura_id = %s WHERE id = %s",
+            (evaluacion.nombre, evaluacion.fecha, evaluacion.hora, evaluacion.hora_termino, evaluacion.asignatura_id, evaluacion_id)
         )
         if cursor.rowcount == 0:
             raise HTTPException(status_code=404, detail="Evaluación no encontrada")
@@ -195,13 +249,16 @@ def habilitar_evaluacion(evaluacion: EvaluacionHabilitarCreate):
     1. Crea la evaluación con su contenido y respuestas correctas
     2. Asigna la evaluación a todos los alumnos de la asignatura
     """
+    # Validar fecha y horas
+    validar_fecha_hora_evaluacion(evaluacion.fecha, evaluacion.hora, evaluacion.hora_termino)
+
     with get_db() as conn:
         cursor = conn.cursor()
         try:
             # 1. Crear la evaluación con contenido y respuestas correctas
             cursor.execute(
-                "INSERT INTO evaluacion (asignatura_id, nombre, fecha, hora, contenido, respuestas_correctas) VALUES (%s, %s, %s, %s, %s, %s) RETURNING id",
-                (evaluacion.asignatura_id, evaluacion.nombre, evaluacion.fecha, evaluacion.hora, evaluacion.contenido, evaluacion.respuestas_correctas)
+                "INSERT INTO evaluacion (asignatura_id, nombre, fecha, hora, hora_termino, contenido, respuestas_correctas) VALUES (%s, %s, %s, %s, %s, %s, %s) RETURNING id",
+                (evaluacion.asignatura_id, evaluacion.nombre, evaluacion.fecha, evaluacion.hora, evaluacion.hora_termino, evaluacion.contenido, evaluacion.respuestas_correctas)
             )
             evaluacion_id = cursor.fetchone()['id']
 
@@ -395,3 +452,99 @@ def enviar_respuestas_evaluacion(submission: EvaluacionSubmitCreate):
         except Exception as e:
             conn.rollback()
             raise HTTPException(status_code=400, detail=f"Error al enviar evaluación: {str(e)}")
+
+@router.get("/{evaluacion_id}/reporte-global", status_code=status.HTTP_200_OK)
+def obtener_reporte_global_evaluacion(evaluacion_id: int):
+    """
+    Generar reporte global consolidado del curso para una evaluación específica.
+    Incluye análisis con OpenAI, comparación histórica y plan de acción.
+    """
+    with get_db() as conn:
+        cursor = conn.cursor()
+        try:
+            # Obtener datos de la evaluación
+            cursor.execute("""
+                SELECT e.id, e.nombre, e.fecha, e.hora, e.contenido, e.asignatura_id
+                FROM evaluacion e
+                WHERE e.id = %s
+            """, (evaluacion_id,))
+
+            evaluacion = cursor.fetchone()
+            if not evaluacion:
+                raise HTTPException(status_code=404, detail="Evaluación no encontrada")
+
+            # Obtener todos los alumnos con sus resultados
+            cursor.execute("""
+                SELECT
+                    a.id,
+                    a.nombre,
+                    ae.nota,
+                    ae.respuestas,
+                    ae.retroalimentacion,
+                    ae.completada
+                FROM alumno a
+                INNER JOIN alumno_asignatura aa ON a.id = aa.alumno_id
+                LEFT JOIN alumno_evaluacion ae ON a.id = ae.alumno_id AND ae.evaluacion_id = %s
+                WHERE aa.asignatura_id = %s
+                ORDER BY a.nombre
+            """, (evaluacion_id, evaluacion['asignatura_id']))
+
+            alumnos = cursor.fetchall()
+            # Convertir Decimal a float para serializacion JSON
+            datos_alumnos = []
+            for row in alumnos:
+                alumno_dict = dict(row)
+                # Convertir nota de Decimal a float si existe
+                if alumno_dict.get('nota') is not None:
+                    alumno_dict['nota'] = float(alumno_dict['nota'])
+                datos_alumnos.append(alumno_dict)
+
+            # Obtener evaluaciones anteriores de la misma asignatura para comparación
+            cursor.execute("""
+                SELECT
+                    e.id,
+                    e.nombre,
+                    AVG(ae.nota) as promedio
+                FROM evaluacion e
+                INNER JOIN alumno_evaluacion ae ON e.id = ae.evaluacion_id
+                WHERE e.asignatura_id = %s AND e.id != %s AND ae.nota IS NOT NULL
+                GROUP BY e.id, e.nombre
+                ORDER BY e.fecha DESC, e.hora DESC
+                LIMIT 3
+            """, (evaluacion['asignatura_id'], evaluacion_id))
+
+            evaluaciones_anteriores = cursor.fetchall()
+            # Convertir Decimal a float para serializacion JSON
+            eval_anteriores = []
+            for row in evaluaciones_anteriores:
+                eval_dict = dict(row)
+                if eval_dict.get('promedio') is not None:
+                    eval_dict['promedio'] = float(eval_dict['promedio'])
+                eval_anteriores.append(eval_dict)
+
+            # Generar reporte global con OpenAI
+            reporte_global = generar_reporte_global_curso(
+                evaluacion_nombre=evaluacion['nombre'],
+                evaluacion_contenido=evaluacion['contenido'] or "",
+                datos_alumnos=datos_alumnos,
+                evaluaciones_anteriores=eval_anteriores
+            )
+
+            # Añadir información adicional
+            reporte_global['evaluacion_id'] = evaluacion_id
+            reporte_global['evaluacion_nombre'] = evaluacion['nombre']
+            reporte_global['evaluacion_fecha'] = evaluacion['fecha']
+            reporte_global['evaluacion_hora'] = evaluacion['hora']
+
+            # Asegurar que promedio_curso sea float si existe
+            if 'promedio_curso' in reporte_global and reporte_global['promedio_curso'] is not None:
+                reporte_global['promedio_curso'] = float(reporte_global['promedio_curso'])
+
+            return reporte_global
+
+        except HTTPException:
+            raise
+        except Exception as e:
+            import traceback
+            print(f"Error detallado en reporte global: {traceback.format_exc()}")
+            raise HTTPException(status_code=400, detail=f"Error al generar reporte global: {str(e)}")

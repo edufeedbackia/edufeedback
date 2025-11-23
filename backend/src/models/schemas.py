@@ -76,7 +76,8 @@ class AsignaturaResponse(AsignaturaBase):
 class EvaluacionBase(BaseModel):
     nombre: str
     fecha: str  # YYYY-MM-DD
-    hora: str   # HH:MM:SS
+    hora: str   # HH:MM:SS (hora de inicio)
+    hora_termino: str  # HH:MM:SS (hora de término)
 
 class EvaluacionCreate(EvaluacionBase):
     asignatura_id: int
@@ -94,7 +95,8 @@ class EvaluacionResponse(EvaluacionBase):
 class EvaluacionHabilitarCreate(BaseModel):
     nombre: str
     fecha: str  # YYYY-MM-DD
-    hora: str   # HH:MM:SS
+    hora: str   # HH:MM:SS (hora de inicio)
+    hora_termino: str  # HH:MM:SS (hora de término)
     asignatura_id: int
     contenido: str  # Contenido/preguntas de la evaluación
     respuestas_correctas: str  # Respuestas correctas de la evaluación

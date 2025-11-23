@@ -6,7 +6,7 @@ from fastapi import APIRouter, HTTPException, status
 from typing import List
 from ..models.schemas import InvitacionCreate, InvitacionResponse, InvitacionesListResponse
 from ..config.database import get_db
-from ..services.email_service import enviar_invitacion_asignatura
+from ..services.email_service import enviar_invitaciones_masivas, enviar_invitacion_asignatura
 import uuid
 import re
 import psycopg2.errors
@@ -111,8 +111,26 @@ def enviar_invitaciones(invitacion: InvitacionCreate, profesor_email: str):
 
             conn.commit()
 
-            # TODO: Enviar emails (actualmente solo retorna los datos)
-            # enviar_invitacion_asignatura(...)
+            # Enviar correos electrónicos a invitaciones creadas
+            emails_enviados = {
+                "exitosos": 0,
+                "fallidos": 0,
+                "detalles": []
+            }
+
+            if invitaciones_creadas:
+                resultado_envio = enviar_invitaciones_masivas(
+                    invitaciones=invitaciones_creadas,
+                    asignatura_nombre=asignatura_nombre,
+                    profesor_nombre=profesor_email.split('@')[0]  # Usar email como nombre si no hay nombre
+                )
+
+                emails_enviados = {
+                    "exitosos": resultado_envio['exitosos'],
+                    "fallidos": resultado_envio['fallidos'],
+                    "detalles_exitosos": resultado_envio['detalles_exitosos'],
+                    "detalles_fallidos": resultado_envio['detalles_fallidos']
+                }
 
             return {
                 "success": True,
@@ -122,7 +140,8 @@ def enviar_invitaciones(invitacion: InvitacionCreate, profesor_email: str):
                 "correos_invalidos": correos_invalidos,
                 "detalles_matriculados": alumnos_matriculados,
                 "detalles_invitaciones": invitaciones_creadas,
-                "mensaje": f"Procesado: {len(alumnos_matriculados)} matriculados, {len(invitaciones_creadas)} invitaciones creadas"
+                "emails_enviados": emails_enviados,
+                "mensaje": f"Procesado: {len(alumnos_matriculados)} matriculados, {len(invitaciones_creadas)} invitaciones creadas, {emails_enviados['exitosos']} correos enviados"
             }
 
         except HTTPException:
@@ -218,14 +237,25 @@ def reenviar_invitacion(invitacion_id: int):
             if invitacion['usado']:
                 raise HTTPException(status_code=400, detail="Esta invitación ya fue usada")
 
-            # TODO: Enviar email con el token
-            # enviar_invitacion_asignatura(...)
+            # Enviar email con el token
+            resultado_envio = enviar_invitacion_asignatura(
+                correo=invitacion['correo'],
+                token=invitacion['token'],
+                asignatura_nombre=invitacion['asignatura_nombre'],
+                profesor_nombre="Profesor"  # TODO: Obtener nombre real del profesor
+            )
+
+            if not resultado_envio['success']:
+                raise HTTPException(
+                    status_code=500,
+                    detail=f"Error al enviar correo: {resultado_envio.get('error')}"
+                )
 
             return {
                 "success": True,
                 "mensaje": "Invitación reenviada",
                 "correo": invitacion['correo'],
-                "token": invitacion['token']
+                "email_id": resultado_envio.get('email_id')
             }
 
         except HTTPException:

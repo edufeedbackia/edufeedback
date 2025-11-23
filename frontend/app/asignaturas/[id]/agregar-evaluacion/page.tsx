@@ -21,6 +21,16 @@ type Message = {
   content: string
 }
 
+type TipoPregunta = "alternativa" | "desarrollo"
+
+interface Pregunta {
+  numero: number
+  texto: string
+  tipo: TipoPregunta
+  opciones?: string[]
+  respuesta_correcta?: string
+}
+
 export default function AgregarEvaluacionPage() {
   const params = useParams()
   const router = useRouter()
@@ -35,11 +45,17 @@ export default function AgregarEvaluacionPage() {
   const [showPreview, setShowPreview] = useState(false)
   const [lastPreviewContent, setLastPreviewContent] = useState<string>("")
   const [generatedQuestions, setGeneratedQuestions] = useState("")
-  const [generatedAnswers, setGeneratedAnswers] = useState("")
   const [evaluacionNombre, setEvaluacionNombre] = useState("Evaluación 1")
   const [fecha, setFecha] = useState("")
   const [hora, setHora] = useState("")
+  const [horaTermino, setHoraTermino] = useState("")
   const [sessionId] = useState(() => `session-${Date.now()}`)
+  const [preguntas, setPreguntas] = useState<Pregunta[]>([])
+  const [showConfiguracion, setShowConfiguracion] = useState(false)
+  const [parseExitoso, setParseExitoso] = useState(false)
+  const [mostrarEdicionManual, setMostrarEdicionManual] = useState(false)
+  const [textoEvaluacionReferencia, setTextoEvaluacionReferencia] = useState("")
+  const [jsonGenerado, setJsonGenerado] = useState("")
   const chatEndRef = useRef<HTMLDivElement>(null)
 
   // Cargar datos de la asignatura desde el backend
@@ -87,19 +103,96 @@ export default function AgregarEvaluacionPage() {
       return
     }
 
-    if (!generatedAnswers) {
-      alert("Por favor espera a que se generen las respuestas correctas o agrégalas manualmente")
+    if (!evaluacionNombre || !fecha || !hora || !horaTermino) {
+      alert("Por favor completa todos los campos: título, fecha, hora de inicio y hora de término")
       return
     }
 
-    if (!evaluacionNombre || !fecha || !hora) {
-      alert("Por favor completa todos los campos: título, fecha y hora")
+    // Validar que la fecha no sea anterior a hoy
+    const fechaEval = new Date(fecha)
+    const hoy = new Date()
+    hoy.setHours(0, 0, 0, 0)
+    if (fechaEval < hoy) {
+      alert("La fecha de la evaluación debe ser igual o posterior a la fecha actual")
+      return
+    }
+
+    // Validar que si la fecha es hoy, la hora de inicio sea futura
+    if (fechaEval.toDateString() === hoy.toDateString()) {
+      const horaActual = new Date()
+      const [horaH, horaM] = hora.split(':').map(Number)
+      const horaInicio = new Date()
+      horaInicio.setHours(horaH, horaM, 0, 0)
+
+      if (horaInicio <= horaActual) {
+        alert("La hora de inicio debe ser posterior a la hora actual")
+        return
+      }
+    }
+
+    // Validar que la hora de término sea posterior a la hora de inicio
+    const [horaInicioH, horaInicioM] = hora.split(':').map(Number)
+    const [horaTerminoH, horaTerminoM] = horaTermino.split(':').map(Number)
+    const minutosInicio = horaInicioH * 60 + horaInicioM
+    const minutosTermino = horaTerminoH * 60 + horaTerminoM
+
+    if (minutosTermino <= minutosInicio) {
+      alert("La hora de término debe ser posterior a la hora de inicio")
+      return
+    }
+
+    // Validar que haya al menos una pregunta
+    if (preguntas.length === 0) {
+      alert("Debes agregar al menos una pregunta antes de habilitar la evaluación")
+      return
+    }
+
+    // Validar que todas las preguntas estén completas
+    const preguntasIncompletas = preguntas.filter(p => {
+      // Validar que tenga texto
+      if (!p.texto || !p.texto.trim()) {
+        return true
+      }
+
+      // Validar según tipo
+      if (p.tipo === "alternativa") {
+        // Las de alternativa deben tener opciones válidas y respuesta correcta
+        const opcionesValidas = p.opciones && p.opciones.length >= 2 && p.opciones.every(o => o.trim())
+        return !opcionesValidas || !p.respuesta_correcta || !p.respuesta_correcta.trim()
+      } else {
+        // Las de desarrollo deben tener respuesta correcta
+        return !p.respuesta_correcta || !p.respuesta_correcta.trim()
+      }
+    })
+
+    if (preguntasIncompletas.length > 0) {
+      alert(
+        `Por favor completa las siguientes preguntas antes de habilitar:\n\n` +
+        `Preguntas incompletas: ${preguntasIncompletas.map(p => p.numero).join(", ")}\n\n` +
+        `Verifica que tengan:\n` +
+        `- Texto de la pregunta\n` +
+        `- Opciones (si es alternativa)\n` +
+        `- Respuesta correcta`
+      )
       return
     }
 
     setIsEnabling(true)
 
     try {
+      // Construir JSON estructurado
+      const contenidoEstructurado = {
+        preguntas: preguntas
+      }
+
+      // Construir respuestas correctas estructuradas
+      const respuestasCorrectas: Record<string, string> = {}
+      preguntas.forEach(p => {
+        if (p.respuesta_correcta) {
+          respuestasCorrectas[p.numero.toString()] = p.respuesta_correcta
+        }
+      })
+
       const response = await fetch(`${config.apiUrl}/evaluaciones/habilitar`, {
         method: "POST",
         headers: {
@@ -108,10 +201,11 @@ export default function AgregarEvaluacionPage() {
         body: JSON.stringify({
           nombre: evaluacionNombre,
           fecha: fecha,
-          hora: hora,
+          hora: hora + ":00",
+          hora_termino: horaTermino + ":00",
           asignatura_id: asignaturaId,
-          contenido: generatedQuestions,
-          respuestas_correctas: generatedAnswers,
+          contenido: JSON.stringify(contenidoEstructurado),
+          respuestas_correctas: JSON.stringify(respuestasCorrectas),
         }),
       })
 
@@ -259,36 +353,8 @@ export default function AgregarEvaluacionPage() {
     }
   }
 
-  const generateCorrectAnswers = async () => {
-    setIsGeneratingAnswers(true)
-    try {
-      const response = await fetch(`${config.apiUrl}/n8n/chat`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          sessionId: sessionId,
-          chatInput: `Ahora genera las respuestas correctas para la evaluación anterior. Sigue el mismo formato de numeración y proporciona las respuestas completas y detalladas.`,
-        }),
-      })
-
-      if (!response.ok) {
-        throw new Error(`Error al generar respuestas: ${response.status}`)
-      }
-
-      const data = await response.json()
-      const answersMessage = data.output || data.response || data.text || data.message || JSON.stringify(data)
-
-      // Guardar las respuestas sin limpiar - el profesor puede editarlas
-      setGeneratedAnswers(answersMessage)
-    } catch (error) {
-      console.error("Error al generar respuestas:", error)
-      alert("Error al generar las respuestas. Por favor inténtalo manualmente.")
-    } finally {
-      setIsGeneratingAnswers(false)
-    }
-  }
+  // Las funciones de parseo antiguas fueron removidas.
+  // Ahora el chatbot genera directamente JSON estructurado con preguntas y respuestas.
 
   const handleSendToPreview = async () => {
     // Obtener el último mensaje del asistente
@@ -299,13 +365,283 @@ export default function AgregarEvaluacionPage() {
       return
     }
 
-    // Copiar el contenido al preview
+    // Guardar el texto de referencia
+    setTextoEvaluacionReferencia(lastAssistantMessage.content)
     setGeneratedQuestions(lastAssistantMessage.content)
     setLastPreviewContent(lastAssistantMessage.content)
-    setShowPreview(true)
 
-    // Generar las respuestas automáticamente
-    await generateCorrectAnswers()
+    setShowPreview(true)
+    setShowConfiguracion(true)
+    setIsGeneratingAnswers(true)
+
+    try {
+      // Pedir al chatbot que estructure la evaluación en JSON
+      const response = await fetch(`${config.apiUrl}/n8n/chat`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          sessionId: sessionId,
+          chatInput: `Convierte EXACTAMENTE la evaluación anterior a formato JSON. Responde SOLAMENTE el JSON, sin markdown, sin backticks, sin explicaciones.
+
+REGLAS CRÍTICAS:
+1. Cada pregunta numerada (1., 2., 3., etc.) es UNA pregunta separada - NO las combines
+2. Mantén el texto EXACTAMENTE como está - NO agregues ni mezcles información de otras preguntas
+3. Respeta el orden y la numeración original
+
+Estructura JSON requerida:
+
+{
+  "preguntas": [
+    {
+      "numero": 1,
+      "texto": "texto EXACTO de la primera pregunta, SIN el número, SIN las opciones",
+      "tipo": "alternativa",
+      "opciones": ["opción a sin letra", "opción b sin letra", "opción c sin letra", "opción d sin letra"],
+      "respuesta_correcta": "A"
+    },
+    {
+      "numero": 2,
+      "texto": "texto EXACTO de la segunda pregunta, SIN el número",
+      "tipo": "desarrollo",
+      "respuesta_correcta": "texto completo de la respuesta esperada"
+    }
+  ]
+}
+
+INSTRUCCIONES POR TIPO:
+
+ALTERNATIVA (a, b, c, d):
+- tipo: "alternativa"
+- opciones: array con SOLO el texto de cada opción (sin a), b), c), d))
+- respuesta_correcta: SOLO la letra mayúscula (A, B, C, D, etc.)
+
+DESARROLLO (sin opciones):
+- tipo: "desarrollo"
+- NO incluir campo "opciones"
+- respuesta_correcta: texto completo de la respuesta esperada
+
+EJEMPLO:
+
+Si el texto dice:
+"1. ¿Qué es X?
+a) Respuesta A
+b) Respuesta B
+2. Explique Y"
+
+El JSON debe ser:
+{
+  "preguntas": [
+    {
+      "numero": 1,
+      "texto": "¿Qué es X?",
+      "tipo": "alternativa",
+      "opciones": ["Respuesta A", "Respuesta B"],
+      "respuesta_correcta": "A"
+    },
+    {
+      "numero": 2,
+      "texto": "Explique Y",
+      "tipo": "desarrollo",
+      "respuesta_correcta": "Respuesta completa aquí"
+    }
+  ]
+}
+
+NO HAGAS:
+❌ Combinar múltiples preguntas en una
+❌ Agregar información que no está en la pregunta original
+❌ Cambiar la numeración
+❌ Incluir el número en el campo "texto"
+
+Genera el JSON ahora:`,
+        }),
+      })
+
+      if (!response.ok) {
+        throw new Error("Error al obtener estructura JSON del chatbot")
+      }
+
+      const data = await response.json()
+      let jsonText = data.output || data.response || data.text || data.message || ""
+
+      console.log("Respuesta del chatbot:", jsonText)
+
+      // Limpiar markdown si existe
+      jsonText = jsonText.replace(/```json\n?/g, "").replace(/```\n?/g, "").trim()
+
+      // Guardar el JSON generado para debugging
+      setJsonGenerado(jsonText)
+
+      // Parsear el JSON
+      const evaluacionEstructurada = JSON.parse(jsonText)
+
+      // Validar estructura
+      if (!evaluacionEstructurada.preguntas || !Array.isArray(evaluacionEstructurada.preguntas)) {
+        throw new Error("El JSON no tiene el formato esperado (falta array 'preguntas')")
+      }
+
+      if (evaluacionEstructurada.preguntas.length === 0) {
+        throw new Error("No se encontraron preguntas en el JSON")
+      }
+
+      // Validar cada pregunta
+      const preguntasValidas = evaluacionEstructurada.preguntas.every((p: any) =>
+        p.numero && p.texto && p.tipo && p.respuesta_correcta &&
+        (p.tipo === "alternativa" || p.tipo === "desarrollo") &&
+        (p.tipo === "desarrollo" || (p.opciones && Array.isArray(p.opciones)))
+      )
+
+      if (!preguntasValidas) {
+        throw new Error("Algunas preguntas no tienen el formato correcto")
+      }
+
+      // Detectar posibles problemas: preguntas muy largas que podrían ser múltiples preguntas combinadas
+      const preguntasSospechosas = evaluacionEstructurada.preguntas.filter((p: any) => {
+        // Si una pregunta de desarrollo tiene más de 500 caracteres, podría estar combinando múltiples casos
+        if (p.tipo === "desarrollo" && p.texto.length > 500) {
+          // Buscar patrones que sugieren múltiples preguntas combinadas
+          const tieneMultiplesCasos = (p.texto.match(/Caso \d+/gi) || []).length > 1
+          const tieneMultiplesSituaciones = (p.texto.match(/Situación \d+/gi) || []).length > 1
+          return tieneMultiplesCasos || tieneMultiplesSituaciones
+        }
+        return false
+      })
+
+      if (preguntasSospechosas.length > 0) {
+        console.warn("⚠️ Preguntas sospechosas detectadas (podrían estar combinadas):", preguntasSospechosas)
+
+        // Mostrar advertencia pero continuar
+        const confirmar = confirm(
+          `⚠️ ADVERTENCIA: Se detectaron ${preguntasSospechosas.length} pregunta(s) que parecen contener múltiples casos combinados.\n\n` +
+          `Pregunta(s): ${preguntasSospechosas.map((p: any) => p.numero).join(", ")}\n\n` +
+          `¿Deseas continuar de todas formas?\n\n` +
+          `- SÍ: Continuar y revisar/editar manualmente\n` +
+          `- NO: Cancelar y agregar preguntas manualmente`
+        )
+
+        if (!confirmar) {
+          setParseExitoso(false)
+          setMostrarEdicionManual(true)
+          setPreguntas([])
+          setIsGeneratingAnswers(false)
+          return
+        }
+      }
+
+      // Todo OK - usar las preguntas estructuradas
+      setPreguntas(evaluacionEstructurada.preguntas)
+      setParseExitoso(true)
+      setMostrarEdicionManual(false)
+
+      console.log("✅ Evaluación estructurada correctamente:", evaluacionEstructurada.preguntas)
+
+    } catch (error) {
+      console.error("❌ Error al estructurar evaluación:", error)
+
+      // Fallback: modo de edición manual
+      setParseExitoso(false)
+      setMostrarEdicionManual(true)
+      setPreguntas([]) // Limpiar preguntas para empezar desde cero
+
+      alert(
+        `No se pudo estructurar automáticamente la evaluación.\n\n` +
+        `Error: ${error instanceof Error ? error.message : "Formato inválido"}\n\n` +
+        `Puedes agregar las preguntas manualmente usando el formulario.`
+      )
+    } finally {
+      setIsGeneratingAnswers(false)
+    }
+  }
+
+  const actualizarTipoPregunta = (numero: number, tipo: TipoPregunta) => {
+    setPreguntas(prev => prev.map(p => {
+      if (p.numero === numero) {
+        if (tipo === "alternativa") {
+          // Si ya tiene opciones, preservarlas; si no, crear 4 vacías
+          return { ...p, tipo, opciones: p.opciones && p.opciones.length > 0 ? p.opciones : ["", "", "", ""] }
+        } else {
+          // Si cambia a desarrollo, quitar opciones
+          return { ...p, tipo, opciones: undefined }
+        }
+      }
+      return p
+    }))
+  }
+
+  const actualizarOpcion = (numero: number, indexOpcion: number, valor: string) => {
+    setPreguntas(prev => prev.map(p => {
+      if (p.numero === numero && p.opciones) {
+        const nuevasOpciones = [...p.opciones]
+        nuevasOpciones[indexOpcion] = valor
+        return { ...p, opciones: nuevasOpciones }
+      }
+      return p
+    }))
+  }
+
+  const agregarOpcion = (numero: number) => {
+    setPreguntas(prev => prev.map(p => {
+      if (p.numero === numero && p.opciones) {
+        return { ...p, opciones: [...p.opciones, ""] }
+      }
+      return p
+    }))
+  }
+
+  const eliminarOpcion = (numero: number, indexOpcion: number) => {
+    setPreguntas(prev => prev.map(p => {
+      if (p.numero === numero && p.opciones && p.opciones.length > 2) {
+        const nuevasOpciones = p.opciones.filter((_, i) => i !== indexOpcion)
+        return { ...p, opciones: nuevasOpciones }
+      }
+      return p
+    }))
+  }
+
+  const actualizarRespuestaCorrecta = (numero: number, respuesta: string) => {
+    setPreguntas(prev => prev.map(p =>
+      p.numero === numero ? { ...p, respuesta_correcta: respuesta } : p
+    ))
+  }
+
+  const agregarPreguntaAlternativa = () => {
+    const nuevoNumero = preguntas.length > 0 ? Math.max(...preguntas.map(p => p.numero)) + 1 : 1
+    const nuevaPregunta: Pregunta = {
+      numero: nuevoNumero,
+      texto: "",
+      tipo: "alternativa",
+      opciones: ["", "", "", ""],
+      respuesta_correcta: ""
+    }
+    setPreguntas(prev => [...prev, nuevaPregunta])
+  }
+
+  const agregarPreguntaDesarrollo = () => {
+    const nuevoNumero = preguntas.length > 0 ? Math.max(...preguntas.map(p => p.numero)) + 1 : 1
+    const nuevaPregunta: Pregunta = {
+      numero: nuevoNumero,
+      texto: "",
+      tipo: "desarrollo",
+      respuesta_correcta: ""
+    }
+    setPreguntas(prev => [...prev, nuevaPregunta])
+  }
+
+  const eliminarPregunta = (numero: number) => {
+    setPreguntas(prev => prev.filter(p => p.numero !== numero))
+  }
+
+  const actualizarTextoPregunta = (numero: number, texto: string) => {
+    setPreguntas(prev => prev.map(p =>
+      p.numero === numero ? { ...p, texto } : p
+    ))
+  }
+
+  const reintentarAutoEstructurar = async () => {
+    setMostrarEdicionManual(false)
+    await handleSendToPreview()
   }
 
   const handleSendMessage = (e: React.FormEvent) => {
@@ -355,7 +691,7 @@ export default function AgregarEvaluacionPage() {
               </div>
 
               {/* Fecha y Hora */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="space-y-4">
                 <div>
                   <label className="block text-slate-700 font-medium mb-2">Fecha de la evaluación:</label>
                   <Input
@@ -364,17 +700,30 @@ export default function AgregarEvaluacionPage() {
                     onChange={(e) => setFecha(e.target.value)}
                     className="w-full"
                     autoComplete="off"
+                    min={new Date().toISOString().split('T')[0]}
                   />
                 </div>
-                <div>
-                  <label className="block text-slate-700 font-medium mb-2">Hora de la evaluación:</label>
-                  <Input
-                    type="time"
-                    value={hora}
-                    onChange={(e) => setHora(e.target.value)}
-                    className="w-full"
-                    autoComplete="off"
-                  />
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-slate-700 font-medium mb-2">Hora de inicio:</label>
+                    <Input
+                      type="time"
+                      value={hora}
+                      onChange={(e) => setHora(e.target.value)}
+                      className="w-full"
+                      autoComplete="off"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-slate-700 font-medium mb-2">Hora de término:</label>
+                    <Input
+                      type="time"
+                      value={horaTermino}
+                      onChange={(e) => setHoraTermino(e.target.value)}
+                      className="w-full"
+                      autoComplete="off"
+                    />
+                  </div>
                 </div>
               </div>
 
@@ -480,39 +829,261 @@ export default function AgregarEvaluacionPage() {
             </div>
 
             <div className="mt-12 h-full min-h-[400px] overflow-y-auto">
-              {showPreview ? (
-                <div className="grid grid-cols-2 gap-4">
-                  {/* Columna de Preguntas - AHORA EDITABLE */}
-                  <div className="border-r border-gray-200 pr-4">
-                    <h3 className="text-lg font-bold text-slate-800 mb-4 sticky top-0 bg-white pb-2">
-                      📝 Preguntas de la Evaluación
-                    </h3>
-                    <textarea
-                      value={generatedQuestions}
-                      onChange={(e) => setGeneratedQuestions(e.target.value)}
-                      className="w-full h-full min-h-[400px] p-3 border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-blue-500 resize-none text-sm whitespace-pre-wrap font-mono"
-                      placeholder="Las preguntas aparecerán aquí. Puedes editarlas."
-                    />
+              {showPreview && showConfiguracion ? (
+                <div className="space-y-4">
+                  <h3 className="text-lg font-bold text-slate-800 mb-4">
+                    ⚙️ Configurar Preguntas de la Evaluación
+                  </h3>
+
+                  {/* Mostrar texto de referencia y JSON generado */}
+                  {textoEvaluacionReferencia && (
+                    <div className="bg-slate-50 border border-slate-200 rounded p-3 mb-4">
+                      <details>
+                        <summary className="cursor-pointer text-sm font-medium text-slate-700 mb-2">
+                          📄 Ver texto original generado (referencia)
+                        </summary>
+                        <div className="mt-2 p-3 bg-white rounded border border-slate-200 max-h-64 overflow-y-auto">
+                          <pre className="text-xs whitespace-pre-wrap text-slate-600">{textoEvaluacionReferencia}</pre>
+                        </div>
+                      </details>
+                    </div>
+                  )}
+
+                  {/* Mostrar JSON generado (para debugging) */}
+                  {jsonGenerado && parseExitoso && (
+                    <div className="bg-slate-50 border border-slate-200 rounded p-3 mb-4">
+                      <details>
+                        <summary className="cursor-pointer text-sm font-medium text-slate-700 mb-2">
+                          🔧 Ver JSON generado (debugging)
+                        </summary>
+                        <div className="mt-2 p-3 bg-white rounded border border-slate-200 max-h-64 overflow-y-auto">
+                          <pre className="text-xs whitespace-pre-wrap font-mono text-slate-600">{JSON.stringify(JSON.parse(jsonGenerado), null, 2)}</pre>
+                        </div>
+                        <p className="text-xs text-slate-500 mt-2">
+                          💡 Usa esto para verificar si las preguntas fueron interpretadas correctamente por el chatbot.
+                        </p>
+                      </details>
+                    </div>
+                  )}
+
+                  {/* Mensaje de éxito o error */}
+                  {parseExitoso && !mostrarEdicionManual ? (
+                    <div className="bg-green-50 border border-green-200 rounded p-3 mb-4">
+                      <p className="text-sm text-green-800">
+                        ✓ <strong>¡Evaluación estructurada automáticamente!</strong> El sistema detectó {preguntas.length} pregunta{preguntas.length !== 1 ? 's' : ''}.
+                        Verifica que todo esté correcto y ajusta si es necesario.
+                      </p>
+                    </div>
+                  ) : mostrarEdicionManual ? (
+                    <div className="bg-yellow-50 border border-yellow-200 rounded p-3 mb-4">
+                      <p className="text-sm text-yellow-800 mb-3">
+                        ⚠️ <strong>No se pudo estructurar automáticamente.</strong> Usa los botones de abajo para agregar preguntas manualmente.
+                      </p>
+                      <button
+                        onClick={reintentarAutoEstructurar}
+                        className="text-xs bg-yellow-600 hover:bg-yellow-700 text-white px-3 py-1 rounded"
+                        disabled={isGeneratingAnswers}
+                      >
+                        🔄 Reintentar estructuración automática
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="bg-blue-50 border border-blue-200 rounded p-3 mb-4">
+                      <p className="text-sm text-blue-800">
+                        ⏳ Estructurando evaluación automáticamente...
+                      </p>
+                    </div>
+                  )}
+
+                  {/* Botones para agregar preguntas manualmente */}
+                  <div className="flex gap-2 mb-4">
+                    <button
+                      onClick={agregarPreguntaAlternativa}
+                      className="flex-1 bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded text-sm font-medium"
+                    >
+                      + Agregar Pregunta de Alternativa
+                    </button>
+                    <button
+                      onClick={agregarPreguntaDesarrollo}
+                      className="flex-1 bg-purple-600 hover:bg-purple-700 text-white px-4 py-2 rounded text-sm font-medium"
+                    >
+                      + Agregar Pregunta de Desarrollo
+                    </button>
                   </div>
 
-                  {/* Columna de Respuestas - EDITABLE */}
-                  <div className="pl-4">
-                    <h3 className="text-lg font-bold text-blue-800 mb-4 sticky top-0 bg-white pb-2">
-                      ✅ Respuestas Correctas (Pauta)
-                    </h3>
-                    {isGeneratingAnswers ? (
-                      <div className="flex items-center justify-center h-32">
-                        <Loader2 className="w-6 h-6 animate-spin text-blue-600" />
-                        <span className="ml-2 text-slate-600">Generando respuestas...</span>
+                  {preguntas.length === 0 && mostrarEdicionManual && (
+                    <div className="text-center py-8 text-slate-500">
+                      <p className="text-sm">No hay preguntas configuradas.</p>
+                      <p className="text-xs mt-1">Usa los botones de arriba para agregar preguntas.</p>
+                    </div>
+                  )}
+
+                  {preguntas.map((pregunta) => {
+                    const esCaso = pregunta.texto.startsWith("CASO:") || pregunta.texto.startsWith("SITUACIÓN:")
+                    const etiquetaPregunta = esCaso ? pregunta.texto.split(":")[0] : `Pregunta ${pregunta.numero}`
+
+                    return (
+                    <div key={pregunta.numero} className="border border-gray-300 rounded-lg p-4 bg-gray-50">
+                      <div className="mb-3">
+                        <div className="flex items-center justify-between mb-2">
+                          <div className="flex items-center gap-2">
+                            <span className="font-semibold text-slate-700">{etiquetaPregunta} {!esCaso && ":"}</span>
+                            {esCaso && (
+                              <span className="text-xs bg-purple-100 text-purple-700 px-2 py-1 rounded">
+                                Desarrollo
+                              </span>
+                            )}
+                            {pregunta.opciones && pregunta.opciones.length > 0 && (
+                              <span className="text-xs bg-blue-100 text-blue-700 px-2 py-1 rounded">
+                                Alternativas detectadas
+                              </span>
+                            )}
+                          </div>
+                          <button
+                            onClick={() => eliminarPregunta(pregunta.numero)}
+                            className="text-red-600 hover:text-red-800 text-sm font-medium"
+                            title="Eliminar pregunta"
+                          >
+                            🗑️ Eliminar
+                          </button>
+                        </div>
+
+                        {/* Campo editable para el texto de la pregunta */}
+                        <textarea
+                          value={pregunta.texto}
+                          onChange={(e) => actualizarTextoPregunta(pregunta.numero, e.target.value)}
+                          placeholder="Escribe el texto de la pregunta..."
+                          className="w-full p-2 border border-gray-300 rounded text-sm resize-none focus:ring-2 focus:ring-blue-500"
+                          rows={2}
+                        />
                       </div>
-                    ) : (
-                      <textarea
-                        value={generatedAnswers}
-                        onChange={(e) => setGeneratedAnswers(e.target.value)}
-                        className="w-full h-full min-h-[400px] p-3 border border-gray-300 rounded-md focus:ring-2 focus:ring-blue-500 focus:border-blue-500 resize-none text-sm whitespace-pre-wrap font-mono"
-                        placeholder="Las respuestas correctas aparecerán aquí. Puedes editarlas si es necesario."
-                      />
-                    )}
+
+                      {/* Selector de tipo */}
+                      <div className="mb-3">
+                        <label className="block text-sm font-medium text-slate-700 mb-2">
+                          Tipo de pregunta:
+                        </label>
+                        <div className="flex gap-4">
+                          <label className="flex items-center cursor-pointer">
+                            <input
+                              type="radio"
+                              name={`tipo-${pregunta.numero}`}
+                              checked={pregunta.tipo === "alternativa"}
+                              onChange={() => actualizarTipoPregunta(pregunta.numero, "alternativa")}
+                              className="mr-2"
+                            />
+                            <span className="text-sm">Alternativa (Opción múltiple)</span>
+                          </label>
+                          <label className="flex items-center cursor-pointer">
+                            <input
+                              type="radio"
+                              name={`tipo-${pregunta.numero}`}
+                              checked={pregunta.tipo === "desarrollo"}
+                              onChange={() => actualizarTipoPregunta(pregunta.numero, "desarrollo")}
+                              className="mr-2"
+                            />
+                            <span className="text-sm">Desarrollo</span>
+                          </label>
+                        </div>
+                      </div>
+
+                      {/* Opciones para preguntas de alternativa */}
+                      {pregunta.tipo === "alternativa" && (
+                        <div className="mb-3 bg-white p-3 rounded border border-blue-200">
+                          <label className="block text-sm font-medium text-slate-700 mb-2">
+                            Opciones de respuesta:
+                          </label>
+                          <div className="space-y-2">
+                            {pregunta.opciones?.map((opcion, opcionIndex) => (
+                              <div key={opcionIndex} className="flex gap-2">
+                                <span className="text-sm font-medium text-slate-600 pt-2">
+                                  {String.fromCharCode(65 + opcionIndex)})
+                                </span>
+                                <Input
+                                  value={opcion}
+                                  onChange={(e) => actualizarOpcion(pregunta.numero, opcionIndex, e.target.value)}
+                                  placeholder={`Opción ${String.fromCharCode(65 + opcionIndex)}`}
+                                  className="flex-1"
+                                />
+                                {pregunta.opciones && pregunta.opciones.length > 2 && (
+                                  <Button
+                                    size="sm"
+                                    variant="outline"
+                                    onClick={() => eliminarOpcion(pregunta.numero, opcionIndex)}
+                                    className="text-red-500 hover:bg-red-50"
+                                  >
+                                    Eliminar
+                                  </Button>
+                                )}
+                              </div>
+                            ))}
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => agregarOpcion(pregunta.numero)}
+                              className="mt-2"
+                            >
+                              + Agregar opción
+                            </Button>
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Respuesta correcta */}
+                      <div className="bg-green-50 p-3 rounded border border-green-200">
+                        <div className="flex items-center justify-between mb-2">
+                          <label className="block text-sm font-medium text-green-800">
+                            Respuesta correcta:
+                          </label>
+                          {pregunta.respuesta_correcta && pregunta.respuesta_correcta.trim() && (
+                            <span className="text-xs bg-green-100 text-green-700 px-2 py-1 rounded">
+                              Auto-asignada
+                            </span>
+                          )}
+                        </div>
+                        {pregunta.tipo === "alternativa" ? (
+                          <select
+                            value={pregunta.respuesta_correcta || ""}
+                            onChange={(e) => actualizarRespuestaCorrecta(pregunta.numero, e.target.value)}
+                            className="w-full p-2 border border-green-300 rounded focus:ring-2 focus:ring-green-500"
+                          >
+                            <option value="">Selecciona la opción correcta</option>
+                            {pregunta.opciones?.map((_, opcionIndex) => (
+                              <option key={opcionIndex} value={String.fromCharCode(65 + opcionIndex)}>
+                                {String.fromCharCode(65 + opcionIndex)}) {pregunta.opciones?.[opcionIndex] || ""}
+                              </option>
+                            ))}
+                          </select>
+                        ) : (
+                          <textarea
+                            value={pregunta.respuesta_correcta || ""}
+                            onChange={(e) => actualizarRespuestaCorrecta(pregunta.numero, e.target.value)}
+                            placeholder="Escribe la respuesta correcta esperada para esta pregunta de desarrollo..."
+                            className="w-full p-2 border border-green-300 rounded focus:ring-2 focus:ring-green-500 resize-none"
+                            rows={3}
+                          />
+                        )}
+                      </div>
+                    </div>
+                    )
+                  })}
+
+                  {preguntas.length > 0 && (
+                    <div className="mt-6 p-4 bg-blue-50 border border-blue-200 rounded">
+                      <p className="text-sm text-blue-800 mb-2">
+                        <strong>✓ {preguntas.length} pregunta{preguntas.length !== 1 ? 's' : ''} configurada{preguntas.length !== 1 ? 's' : ''}</strong>
+                      </p>
+                      <p className="text-xs text-blue-700">
+                        Asegúrate de que todas las preguntas tengan texto, opciones (si son de alternativa) y respuesta correcta antes de habilitar.
+                      </p>
+                    </div>
+                  )}
+                </div>
+              ) : showPreview ? (
+                <div className="flex items-center justify-center h-full">
+                  <div className="text-center text-slate-600">
+                    <p className="text-lg">Vista previa de la evaluación</p>
+                    <p className="text-sm mt-2">{preguntas.length} preguntas configuradas</p>
                   </div>
                 </div>
               ) : (

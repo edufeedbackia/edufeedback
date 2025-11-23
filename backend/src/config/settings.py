@@ -17,7 +17,12 @@ DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./database.db")
 HOST = os.getenv("HOST", "0.0.0.0")
 PORT = int(os.getenv("PORT", "8000"))
 
-# N8N Configuration
+# Resend Email Configuration
+RESEND_API_KEY = os.getenv("RESEND_API_KEY")
+FROM_EMAIL = os.getenv("FROM_EMAIL", "onboarding@resend.dev")
+FRONTEND_URL = os.getenv("FRONTEND_URL", "http://localhost:3000")
+
+# N8N Configuration (deprecado)
 N8N_WEBHOOK_URL = os.getenv("N8N_WEBHOOK_URL", "")
 
 # Validar que las variables críticas estén configuradas
