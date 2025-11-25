@@ -17,7 +17,14 @@ async def chat_proxy(message: ChatMessage):
     n8n_webhook_url = "https://monocorp.app.n8n.cloud/webhook/f6062e9c-550f-477e-b48a-c004e38b795d/chat"
 
     try:
-        async with httpx.AsyncClient(timeout=30.0) as client:
+        # Timeout aumentado para permitir respuestas más lentas de n8n
+        # connect: tiempo para establecer conexión (10s)
+        # read: tiempo para recibir respuesta (180s = 3 minutos)
+        # write: tiempo para enviar request (10s)
+        # pool: tiempo máximo esperando conexión del pool (10s)
+        timeout = httpx.Timeout(10.0, read=180.0, write=10.0, pool=10.0)
+
+        async with httpx.AsyncClient(timeout=timeout) as client:
             response = await client.post(
                 n8n_webhook_url,
                 json={

@@ -16,5 +16,6 @@ if __name__ == "__main__":
         "src.main:app",
         host=host,
         port=port,
-        reload=True
+        reload=True,
+        timeout_keep_alive=300  # 5 minutos para mantener conexiones vivas
     )
