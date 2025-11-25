@@ -120,7 +120,39 @@ export default function AsignaturaAlumnoPage() {
         </Button>
 
         {/* Título */}
-        <h1 className="text-3xl font-bold text-slate-800 mb-8">{asignatura.nombre}</h1>
+        <h1 className="text-3xl font-bold text-slate-800 mb-6">{asignatura.nombre}</h1>
+
+        {/* Información de la Asignatura */}
+        <div className="bg-white rounded-lg border border-gray-200 p-6 mb-6 shadow-sm">
+          <div className="space-y-3">
+            {asignatura.descripcion && (
+              <div>
+                <h3 className="text-sm font-semibold text-slate-600 mb-1">📋 Descripción</h3>
+                <p className="text-slate-700 leading-relaxed">{asignatura.descripcion}</p>
+              </div>
+            )}
+            <div className="flex gap-8 text-sm">
+              {asignatura.codigo && (
+                <div>
+                  <span className="font-semibold text-slate-600">Código:</span>{" "}
+                  <span className="text-slate-700">{asignatura.codigo}</span>
+                </div>
+              )}
+              {asignatura.seccion && (
+                <div>
+                  <span className="font-semibold text-slate-600">Sección:</span>{" "}
+                  <span className="text-slate-700">{asignatura.seccion}</span>
+                </div>
+              )}
+              {asignatura.carrera && (
+                <div>
+                  <span className="font-semibold text-slate-600">Carrera:</span>{" "}
+                  <span className="text-slate-700">{asignatura.carrera}</span>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
 
         {/* Tabs */}
         <div className="flex gap-2 border-b border-gray-200 mb-6">

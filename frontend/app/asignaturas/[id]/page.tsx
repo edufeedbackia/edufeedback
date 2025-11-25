@@ -11,6 +11,8 @@ import { GestionEstudiantes } from "@/components/gestion-estudiantes"
 interface Asignatura {
   id: number
   nombre: string
+  codigo: string | null
+  descripcion: string | null
   seccion: string | null
   carrera: string | null
 }
@@ -148,7 +150,7 @@ export default function AsignaturaDetailPage() {
       {/* Main Content */}
       <main className="flex-1 p-8">
         {/* Header Section */}
-        <div className="flex justify-between items-center mb-8">
+        <div className="flex justify-between items-center mb-6">
           <div className="flex items-center gap-4">
             <Button onClick={handleBack} variant="ghost" className="p-2 hover:bg-slate-100">
               <ArrowLeft className="w-5 h-5" />
@@ -170,6 +172,38 @@ export default function AsignaturaDetailPage() {
             >
               Crear Evaluación
             </Button>
+          </div>
+        </div>
+
+        {/* Información de la Asignatura */}
+        <div className="bg-white rounded-lg border border-gray-200 p-6 mb-6 shadow-sm">
+          <div className="space-y-3">
+            {asignatura.descripcion && (
+              <div>
+                <h3 className="text-sm font-semibold text-slate-600 mb-1">📋 Descripción</h3>
+                <p className="text-slate-700 leading-relaxed">{asignatura.descripcion}</p>
+              </div>
+            )}
+            <div className="flex gap-8 text-sm">
+              {asignatura.codigo && (
+                <div>
+                  <span className="font-semibold text-slate-600">Código:</span>{" "}
+                  <span className="text-slate-700">{asignatura.codigo}</span>
+                </div>
+              )}
+              {asignatura.seccion && (
+                <div>
+                  <span className="font-semibold text-slate-600">Sección:</span>{" "}
+                  <span className="text-slate-700">{asignatura.seccion}</span>
+                </div>
+              )}
+              {asignatura.carrera && (
+                <div>
+                  <span className="font-semibold text-slate-600">Carrera:</span>{" "}
+                  <span className="text-slate-700">{asignatura.carrera}</span>
+                </div>
+              )}
+            </div>
           </div>
         </div>
 

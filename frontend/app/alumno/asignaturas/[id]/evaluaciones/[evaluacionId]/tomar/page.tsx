@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect } from "react"
+import { useState, useEffect, useRef } from "react"
 import { useRouter } from "next/navigation"
 import Header from "@/components/header"
 import { useToast } from "@/components/toast"
@@ -45,6 +45,10 @@ export default function TomarEvaluacionPage({
   const [submitting, setSubmitting] = useState(false)
   const [preguntas, setPreguntas] = useState<Pregunta[]>([])
   const [esEstructurada, setEsEstructurada] = useState(false)
+  const [tiempoRestante, setTiempoRestante] = useState<string>("")
+  const [evaluacionDisponible, setEvaluacionDisponible] = useState<boolean>(false)
+  const [evaluacionExpirada, setEvaluacionExpirada] = useState<boolean>(false)
+  const intervalRef = useRef<NodeJS.Timeout | null>(null)
 
   useEffect(() => {
     const fetchData = async () => {
@@ -83,6 +87,83 @@ export default function TomarEvaluacionPage({
 
     fetchData()
   }, [asignaturaId, evaluacionId])
+
+  // Efecto para verificar disponibilidad y tiempo restante
+  useEffect(() => {
+    if (!evaluacion) return
+
+    let autoEnviado = false
+
+    const verificarDisponibilidad = () => {
+      const ahora = new Date()
+
+      // Construir fecha/hora de inicio
+      const [horaInicioH, horaInicioM] = evaluacion.hora.split(':').map(Number)
+      const fechaHoraInicio = new Date(evaluacion.fecha)
+      fechaHoraInicio.setHours(horaInicioH, horaInicioM, 0, 0)
+
+      // Construir fecha/hora de término
+      let fechaHoraTermino: Date | null = null
+      if (evaluacion.hora_termino) {
+        const [horaTerminoH, horaTerminoM, horaTerminoS = 0] = evaluacion.hora_termino.split(':').map(Number)
+        fechaHoraTermino = new Date(evaluacion.fecha)
+        fechaHoraTermino.setHours(horaTerminoH, horaTerminoM, horaTerminoS, 0)
+      }
+
+      // Verificar si la evaluación está disponible
+      if (ahora < fechaHoraInicio) {
+        setEvaluacionDisponible(false)
+        setEvaluacionExpirada(false)
+
+        // Calcular tiempo hasta el inicio
+        const diffMs = fechaHoraInicio.getTime() - ahora.getTime()
+        const diffHoras = Math.floor(diffMs / (1000 * 60 * 60))
+        const diffMinutos = Math.floor((diffMs % (1000 * 60 * 60)) / (1000 * 60))
+        const diffSegundos = Math.floor((diffMs % (1000 * 60)) / 1000)
+
+        setTiempoRestante(`Disponible en: ${diffHoras}h ${diffMinutos}m ${diffSegundos}s`)
+      } else if (fechaHoraTermino && ahora >= fechaHoraTermino) {
+        setEvaluacionDisponible(false)
+        setEvaluacionExpirada(true)
+        setTiempoRestante("Evaluación finalizada")
+
+        // Si el usuario está tomando la evaluación y se acabó el tiempo, enviar automáticamente
+        if (!submitting && !autoEnviado) {
+          autoEnviado = true
+          showToast("El tiempo de la evaluación ha finalizado. Enviando respuestas...", "warning")
+          handleEnviar()
+        }
+      } else {
+        setEvaluacionDisponible(true)
+        setEvaluacionExpirada(false)
+
+        // Calcular tiempo restante
+        if (fechaHoraTermino) {
+          const diffMs = fechaHoraTermino.getTime() - ahora.getTime()
+          const diffHoras = Math.floor(diffMs / (1000 * 60 * 60))
+          const diffMinutos = Math.floor((diffMs % (1000 * 60 * 60)) / (1000 * 60))
+          const diffSegundos = Math.floor((diffMs % (1000 * 60)) / 1000)
+
+          setTiempoRestante(`Tiempo restante: ${diffHoras}h ${diffMinutos}m ${diffSegundos}s`)
+        } else {
+          setTiempoRestante("Sin límite de tiempo")
+        }
+      }
+    }
+
+    // Verificar inmediatamente
+    verificarDisponibilidad()
+
+    // Actualizar cada segundo
+    intervalRef.current = setInterval(verificarDisponibilidad, 1000)
+
+    // Limpiar intervalo al desmontar
+    return () => {
+      if (intervalRef.current) {
+        clearInterval(intervalRef.current)
+      }
+    }
+  }, [evaluacion, submitting, showToast])
 
   const handleRespuestaMultiple = (pregunta: string, opcion: string) => {
     setRespuestas((prev) => ({
@@ -204,6 +285,58 @@ export default function TomarEvaluacionPage({
     )
   }
 
+  // Si la evaluación no está disponible o expiró
+  if (!evaluacionDisponible) {
+    return (
+      <div className="min-h-screen bg-gray-50">
+        <Header showUserIcon={true} />
+        <div className="container mx-auto px-4 py-6">
+          <div className="mb-6">
+            <h1 className="text-2xl font-bold text-slate-700 mb-2">
+              {asignatura.nombre} {">"} {evaluacion.nombre}
+            </h1>
+            <div className="flex gap-6 text-sm text-slate-600">
+              <span>
+                <strong>Fecha:</strong> {formatFecha(evaluacion.fecha)}
+              </span>
+              <span>
+                <strong>Hora de inicio:</strong> {evaluacion.hora}
+              </span>
+              {evaluacion.hora_termino && (
+                <span>
+                  <strong>Hora de término:</strong> {evaluacion.hora_termino}
+                </span>
+              )}
+            </div>
+          </div>
+
+          <div className={`${evaluacionExpirada ? 'bg-red-100 border-red-300' : 'bg-yellow-100 border-yellow-300'} border-2 rounded-lg p-8 text-center`}>
+            <div className="text-6xl mb-4">
+              {evaluacionExpirada ? '⏱️' : '🕐'}
+            </div>
+            <h2 className={`text-2xl font-bold mb-4 ${evaluacionExpirada ? 'text-red-700' : 'text-yellow-700'}`}>
+              {evaluacionExpirada ? 'Evaluación Finalizada' : 'Evaluación No Disponible'}
+            </h2>
+            <p className={`text-lg mb-4 ${evaluacionExpirada ? 'text-red-600' : 'text-yellow-600'}`}>
+              {tiempoRestante}
+            </p>
+            {evaluacionExpirada && (
+              <p className="text-slate-600">
+                El tiempo límite para esta evaluación ha expirado.
+              </p>
+            )}
+            <button
+              onClick={() => router.push(`/alumno/asignaturas/${asignaturaId}`)}
+              className="mt-6 px-6 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 transition-colors"
+            >
+              Volver a la asignatura
+            </button>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
   return (
     <div className="min-h-screen bg-gray-50">
       <Header showUserIcon={true} />
@@ -219,10 +352,25 @@ export default function TomarEvaluacionPage({
               <strong>Fecha:</strong> {formatFecha(evaluacion.fecha)}
             </span>
             <span>
-              <strong>Hora:</strong> {evaluacion.hora}
+              <strong>Hora de inicio:</strong> {evaluacion.hora}
             </span>
+            {evaluacion.hora_termino && (
+              <span>
+                <strong>Hora de término:</strong> {evaluacion.hora_termino}
+              </span>
+            )}
           </div>
         </div>
+
+        {/* Temporizador */}
+        {tiempoRestante && (
+          <div className="bg-gradient-to-r from-blue-500 to-purple-600 text-white p-4 rounded-lg mb-6 text-center shadow-lg">
+            <div className="flex items-center justify-center gap-3">
+              <span className="text-2xl">⏰</span>
+              <span className="text-xl font-bold">{tiempoRestante}</span>
+            </div>
+          </div>
+        )}
 
         {/* Instrucciones */}
         <div className="bg-blue-600 text-white p-6 rounded-lg mb-6">
@@ -238,7 +386,7 @@ export default function TomarEvaluacionPage({
           {esEstructurada ? (
             <div className="space-y-6">
               <h2 className="text-xl font-bold text-slate-800 mb-6">Preguntas de la Evaluación</h2>
-              {preguntas.map((pregunta, index) => {
+              {preguntas.map((pregunta) => {
                 const esCaso = pregunta.texto.startsWith("CASO:") || pregunta.texto.startsWith("SITUACIÓN:")
                 const etiquetaPregunta = esCaso ? pregunta.texto.split(":")[0] : `Pregunta ${pregunta.numero}`
                 const textoPregunta = esCaso ? pregunta.texto.substring(pregunta.texto.indexOf(":") + 1).trim() : pregunta.texto

@@ -108,30 +108,18 @@ export default function AgregarEvaluacionPage() {
       return
     }
 
-    // Validar que la fecha no sea anterior a hoy
-    const fechaEval = new Date(fecha)
-    const hoy = new Date()
-    hoy.setHours(0, 0, 0, 0)
-    if (fechaEval < hoy) {
-      alert("La fecha de la evaluación debe ser igual o posterior a la fecha actual")
+    // Validar que la fecha y hora de inicio no sean anteriores al momento actual
+    const ahora = new Date()
+    const [horaInicioH, horaInicioM] = hora.split(':').map(Number)
+    const fechaHoraInicio = new Date(fecha)
+    fechaHoraInicio.setHours(horaInicioH, horaInicioM, 0, 0)
+
+    if (fechaHoraInicio <= ahora) {
+      alert("La fecha y hora de inicio deben ser posteriores al momento actual")
       return
     }
 
-    // Validar que si la fecha es hoy, la hora de inicio sea futura
-    if (fechaEval.toDateString() === hoy.toDateString()) {
-      const horaActual = new Date()
-      const [horaH, horaM] = hora.split(':').map(Number)
-      const horaInicio = new Date()
-      horaInicio.setHours(horaH, horaM, 0, 0)
-
-      if (horaInicio <= horaActual) {
-        alert("La hora de inicio debe ser posterior a la hora actual")
-        return
-      }
-    }
-
     // Validar que la hora de término sea posterior a la hora de inicio
-    const [horaInicioH, horaInicioM] = hora.split(':').map(Number)
     const [horaTerminoH, horaTerminoM] = horaTermino.split(':').map(Number)
     const minutosInicio = horaInicioH * 60 + horaInicioM
     const minutosTermino = horaTerminoH * 60 + horaTerminoM
@@ -386,8 +374,8 @@ export default function AgregarEvaluacionPage() {
           chatInput: `Convierte EXACTAMENTE la evaluación anterior a formato JSON. Responde SOLAMENTE el JSON, sin markdown, sin backticks, sin explicaciones.
 
 REGLAS CRÍTICAS:
-1. Cada pregunta numerada (1., 2., 3., etc.) es UNA pregunta separada - NO las combines
-2. Mantén el texto EXACTAMENTE como está - NO agregues ni mezcles información de otras preguntas
+1. Cada pregunta, caso o situación numerada (1., 2., Caso 1, Caso 2, etc.) es UNA pregunta separada - NO las combines
+2. Para preguntas de DESARROLLO/CASOS: el campo "texto" debe contener TODO el enunciado del caso/pregunta, y "respuesta_correcta" debe contener la SOLUCIÓN o respuesta esperada
 3. Respeta el orden y la numeración original
 
 Estructura JSON requerida:
@@ -403,9 +391,9 @@ Estructura JSON requerida:
     },
     {
       "numero": 2,
-      "texto": "texto EXACTO de la segunda pregunta, SIN el número",
+      "texto": "ENUNCIADO COMPLETO del caso/pregunta de desarrollo",
       "tipo": "desarrollo",
-      "respuesta_correcta": "texto completo de la respuesta esperada"
+      "respuesta_correcta": "SOLUCIÓN o respuesta esperada del estudiante"
     }
   ]
 }
@@ -414,44 +402,51 @@ INSTRUCCIONES POR TIPO:
 
 ALTERNATIVA (a, b, c, d):
 - tipo: "alternativa"
+- texto: La pregunta SIN las opciones
 - opciones: array con SOLO el texto de cada opción (sin a), b), c), d))
 - respuesta_correcta: SOLO la letra mayúscula (A, B, C, D, etc.)
 
-DESARROLLO (sin opciones):
+DESARROLLO (sin opciones, casos, situaciones):
 - tipo: "desarrollo"
+- texto: El ENUNCIADO COMPLETO del caso/pregunta (todo lo que el estudiante debe leer para responder)
 - NO incluir campo "opciones"
-- respuesta_correcta: texto completo de la respuesta esperada
+- respuesta_correcta: La SOLUCIÓN o respuesta que se espera del estudiante (NO el enunciado nuevamente)
 
-EJEMPLO:
+EJEMPLOS:
 
-Si el texto dice:
-"1. ¿Qué es X?
+Ejemplo 1 - Pregunta simple:
+Texto original: "1. ¿Qué es X?
 a) Respuesta A
-b) Respuesta B
-2. Explique Y"
+b) Respuesta B"
 
-El JSON debe ser:
+JSON:
 {
-  "preguntas": [
-    {
-      "numero": 1,
-      "texto": "¿Qué es X?",
-      "tipo": "alternativa",
-      "opciones": ["Respuesta A", "Respuesta B"],
-      "respuesta_correcta": "A"
-    },
-    {
-      "numero": 2,
-      "texto": "Explique Y",
-      "tipo": "desarrollo",
-      "respuesta_correcta": "Respuesta completa aquí"
-    }
-  ]
+  "numero": 1,
+  "texto": "¿Qué es X?",
+  "tipo": "alternativa",
+  "opciones": ["Respuesta A", "Respuesta B"],
+  "respuesta_correcta": "A"
 }
+
+Ejemplo 2 - Caso de desarrollo:
+Texto original: "Caso 1: La empresa ABC compra una máquina por $10.000. Calcule la depreciación."
+
+JSON:
+{
+  "numero": 1,
+  "texto": "La empresa ABC compra una máquina por $10.000. Calcule la depreciación.",
+  "tipo": "desarrollo",
+  "respuesta_correcta": "Depreciación = ($10.000 - valor residual) / vida útil. Se debe calcular considerando método lineal, saldos decrecientes o unidades producidas según corresponda."
+}
+
+IMPORTANTE para DESARROLLO:
+- "texto" = TODO el enunciado/caso que lee el estudiante
+- "respuesta_correcta" = La solución/respuesta que debe dar el estudiante, NO el enunciado
 
 NO HAGAS:
 ❌ Combinar múltiples preguntas en una
-❌ Agregar información que no está en la pregunta original
+❌ Poner el enunciado en "respuesta_correcta"
+❌ Poner la respuesta en "texto"
 ❌ Cambiar la numeración
 ❌ Incluir el número en el campo "texto"
 
@@ -537,6 +532,18 @@ Genera el JSON ahora:`,
 
       console.log("✅ Evaluación estructurada correctamente:", evaluacionEstructurada.preguntas)
 
+      // Enviar mensaje de reset al chatbot para volver al modo conversación normal
+      await fetch(`${config.apiUrl}/n8n/chat`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          sessionId: sessionId,
+          chatInput: "Perfecto. Ahora volvamos al modo de conversación normal. Si te hago más preguntas o modificaciones, responde en lenguaje natural, no en JSON. ¿Entendido?",
+        }),
+      }).catch(err => console.warn("No se pudo enviar mensaje de reset:", err))
+
     } catch (error) {
       console.error("❌ Error al estructurar evaluación:", error)
 
@@ -550,6 +557,18 @@ Genera el JSON ahora:`,
         `Error: ${error instanceof Error ? error.message : "Formato inválido"}\n\n` +
         `Puedes agregar las preguntas manualmente usando el formulario.`
       )
+
+      // Enviar mensaje de reset incluso si hubo error
+      await fetch(`${config.apiUrl}/n8n/chat`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          sessionId: sessionId,
+          chatInput: "Volvamos al modo de conversación normal. Responde en lenguaje natural, no en JSON.",
+        }),
+      }).catch(err => console.warn("No se pudo enviar mensaje de reset:", err))
     } finally {
       setIsGeneratingAnswers(false)
     }
