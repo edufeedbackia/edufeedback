@@ -3,16 +3,24 @@ from typing import List
 from ..models.schemas import EvaluacionCreate, EvaluacionResponse, NotaCreate, NotaResponse, EvaluacionHabilitarCreate, EvaluacionSubmitCreate
 from ..config.database import get_db
 from ..services.openai_service import corregir_evaluacion, generar_reporte_global_curso
-from datetime import datetime, date, time
+from datetime import datetime, date, time, timezone, timedelta
 import json
 
 router = APIRouter(prefix="/evaluaciones", tags=["evaluaciones"])
 
+# Zona horaria de Chile (UTC-3 en horario de verano, UTC-4 en horario estándar)
+# Chile usa DST desde septiembre hasta abril aproximadamente
+CHILE_TZ = timezone(timedelta(hours=-3))
+
+def get_chile_time():
+    """Obtiene la hora actual en zona horaria de Chile."""
+    return datetime.now(CHILE_TZ)
+
 def validar_fecha_hora_evaluacion(fecha_str: str, hora_inicio_str: str, hora_termino_str: str):
     """
     Valida que:
-    1. La fecha sea mayor o igual a la fecha actual
-    2. La hora de inicio sea mayor a la hora actual (si la fecha es hoy)
+    1. La fecha sea mayor o igual a la fecha actual (en hora de Chile)
+    2. La fecha y hora de inicio sean mayores al momento actual (en hora de Chile)
     3. La hora de término sea mayor a la hora de inicio
     """
     try:
@@ -21,10 +29,9 @@ def validar_fecha_hora_evaluacion(fecha_str: str, hora_inicio_str: str, hora_ter
         hora_inicio = datetime.strptime(hora_inicio_str, "%H:%M:%S").time()
         hora_termino = datetime.strptime(hora_termino_str, "%H:%M:%S").time()
 
-        # Obtener fecha y hora actual
-        ahora = datetime.now()
-        fecha_actual = ahora.date()
-        hora_actual = ahora.time()
+        # Obtener momento actual en hora de Chile
+        ahora_chile = get_chile_time()
+        fecha_actual = ahora_chile.date()
 
         # Validar que la fecha no sea anterior a hoy
         if fecha_eval < fecha_actual:
@@ -33,11 +40,16 @@ def validar_fecha_hora_evaluacion(fecha_str: str, hora_inicio_str: str, hora_ter
                 detail="La fecha de la evaluación debe ser igual o posterior a la fecha actual"
             )
 
-        # Si la fecha es hoy, validar que la hora de inicio sea futura
-        if fecha_eval == fecha_actual and hora_inicio <= hora_actual:
+        # Combinar fecha y hora para comparar el momento exacto
+        # Crear datetime en zona horaria de Chile
+        momento_inicio = datetime.combine(fecha_eval, hora_inicio)
+        momento_inicio = momento_inicio.replace(tzinfo=CHILE_TZ)
+
+        # Validar que el momento de inicio sea futuro (sin margen adicional)
+        if momento_inicio <= ahora_chile:
             raise HTTPException(
                 status_code=400,
-                detail="La hora de inicio debe ser posterior a la hora actual"
+                detail=f"La fecha y hora de inicio deben ser posteriores al momento actual (Hora de Chile: {ahora_chile.strftime('%Y-%m-%d %H:%M:%S')})"
             )
 
         # Validar que la hora de término sea posterior a la hora de inicio
