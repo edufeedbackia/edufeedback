@@ -97,23 +97,36 @@ ANÁLISIS PRELIMINAR:
 DETALLES DE LA CORRECCIÓN:
 {json.dumps(detalles_correccion, indent=2, ensure_ascii=False)}
 
-INSTRUCCIONES:
+INSTRUCCIONES CRÍTICAS:
 1. Las preguntas de tipo "alternativa" ya fueron corregidas automáticamente.
 2. Evalúa las preguntas de tipo "desarrollo" comparando la respuesta del alumno con la respuesta correcta.
-3. Ajusta el puntaje final considerando:
+3. Calcula el puntaje OBTENIDO y el puntaje MÁXIMO:
    - Preguntas de alternativa: correcta = 1 punto, incorrecta = 0 puntos
    - Preguntas de desarrollo: evalúa la calidad y asigna puntaje proporcional (0 a 1 punto por pregunta)
-4. Calcula el puntaje total: (suma de puntos / total de preguntas) × 100
-5. Convierte a nota chilena (1.0-7.0) usando la escala proporcionada.
+   - Puntaje obtenido = suma de puntos obtenidos
+   - Puntaje máximo = total de preguntas (cada pregunta vale 1 punto)
+4. Convierte a nota chilena (1.0-7.0) usando la FÓRMULA EXACTA con exigencia del 55%:
 
-ESCALA DE NOTAS CHILENA:
-- 1.0-3.9: Reprobado (0-39%)
-- 4.0-4.9: Mínimo aprobatorio (40-59%)
-- 5.0-5.9: Bueno (60-69%)
-- 6.0-6.4: Muy bueno (70-84%)
-- 6.5-7.0: Excelente (85-100%)
+FÓRMULA DE CÁLCULO DE NOTAS (EXIGENCIA 55%):
+- Puntaje mínimo de aprobación (nota 4.0) = 55% del puntaje máximo
+- Si puntaje_obtenido >= puntaje_mínimo:
+  * Nota = 4.0 + ((puntaje_obtenido - puntaje_mínimo) / (puntaje_máximo - puntaje_mínimo)) × 3.0
+- Si puntaje_obtenido < puntaje_mínimo:
+  * Nota = 1.0 + (puntaje_obtenido / puntaje_mínimo) × 2.9
 
-6. Genera retroalimentación detallada con:
+EJEMPLOS DE CÁLCULO:
+- Si hay 20 preguntas (puntaje máximo = 20):
+  * Puntaje mínimo para 4.0 = 20 × 0.55 = 11 puntos
+  * 20 puntos → 7.0
+  * 11 puntos → 4.0
+  * 5.5 puntos → 2.45
+- Si hay 15 preguntas (puntaje máximo = 15):
+  * Puntaje mínimo para 4.0 = 15 × 0.55 = 8.25 puntos
+  * 15 puntos → 7.0
+  * 8.25 puntos → 4.0
+  * 4 puntos → 2.4
+
+5. Genera retroalimentación detallada con:
    - Fortalezas observadas
    - Áreas de mejora
    - Patrones de errores
@@ -127,8 +140,9 @@ Responde ÚNICAMENTE con un JSON válido (sin markdown, sin backticks) con esta 
     "total_preguntas": {total_preguntas},
     "preguntas_respondidas": {preguntas_respondidas},
     "preguntas_correctas": <número final de preguntas correctas incluyendo desarrollo>,
-    "puntaje_porcentaje": <0-100>,
-    "nota": <1.0-7.0>,
+    "puntaje_obtenido": <puntaje numérico obtenido>,
+    "puntaje_maximo": {total_preguntas},
+    "nota": <1.0-7.0 calculada con la fórmula de exigencia 55%>,
     "fortalezas": ["...", "..."],
     "areas_mejora": ["...", "..."],
     "patrones_errores": ["...", "..."],
@@ -170,7 +184,7 @@ Responde ÚNICAMENTE con un JSON válido (sin markdown, sin backticks) con esta 
 
         # Validar campos requeridos
         campos_requeridos = [
-            "nota", "puntaje_porcentaje", "fortalezas", "areas_mejora",
+            "nota", "puntaje_obtenido", "puntaje_maximo", "fortalezas", "areas_mejora",
             "patrones_errores", "progreso_observado", "recomendaciones_estudio",
             "ejercicios_recomendados", "retroalimentacion_general"
         ]
@@ -179,31 +193,30 @@ Responde ÚNICAMENTE con un JSON válido (sin markdown, sin backticks) con esta 
             if campo not in resultado:
                 raise ValueError(f"La respuesta de OpenAI no tiene el campo requerido: {campo}")
 
-        # Asegurar que la nota esté en el rango correcto (1.0 - 7.0)
-        nota = float(resultado["nota"])
-        if nota < 1.0:
-            nota = 1.0
-        elif nota > 7.0:
-            nota = 7.0
-        resultado["nota"] = round(nota, 1)
+        # Recalcular la nota usando nuestra función para asegurar consistencia
+        puntaje_obtenido = float(resultado.get("puntaje_obtenido", 0))
+        puntaje_maximo = float(resultado.get("puntaje_maximo", total_preguntas))
+        nota_calculada = _calcular_nota_chilena(puntaje_obtenido, puntaje_maximo)
 
-        # Asegurar que el puntaje esté en el rango correcto (0 - 100)
-        puntaje = float(resultado["puntaje_porcentaje"])
-        if puntaje < 0:
-            puntaje = 0
-        elif puntaje > 100:
-            puntaje = 100
-        resultado["puntaje_porcentaje"] = round(puntaje, 1)
+        # Usar la nota calculada en lugar de la que retorna OpenAI (para consistencia)
+        resultado["nota"] = nota_calculada
+
+        # Calcular y agregar puntaje_porcentaje para retrocompatibilidad
+        puntaje_porcentaje = (puntaje_obtenido / puntaje_maximo * 100) if puntaje_maximo > 0 else 0
+        resultado["puntaje_porcentaje"] = round(puntaje_porcentaje, 1)
 
         return resultado
 
-    except Exception as e:
+    except Exception:
         # Si falla OpenAI, usar puntaje preliminar
-        nota = _calcular_nota_chilena(puntaje_porcentaje)
+        nota = _calcular_nota_chilena(preguntas_correctas, total_preguntas)
+        puntaje_porcentaje = (preguntas_correctas / total_preguntas * 100) if total_preguntas > 0 else 0
         return {
             "total_preguntas": total_preguntas,
             "preguntas_respondidas": preguntas_respondidas,
             "preguntas_correctas": preguntas_correctas,
+            "puntaje_obtenido": preguntas_correctas,
+            "puntaje_maximo": total_preguntas,
             "puntaje_porcentaje": round(puntaje_porcentaje, 1),
             "nota": nota,
             "fortalezas": ["Respondió algunas preguntas correctamente"],
@@ -216,31 +229,63 @@ Responde ÚNICAMENTE con un JSON válido (sin markdown, sin backticks) con esta 
         }
 
 
-def _calcular_nota_chilena(puntaje_porcentaje: float) -> float:
+def _calcular_nota_chilena(puntaje_obtenido: float, puntaje_maximo: float, exigencia: float = 0.55) -> float:
     """
-    Convierte un puntaje porcentual a la escala chilena (1.0-7.0).
+    Convierte un puntaje obtenido a la escala chilena (1.0-7.0) con exigencia configurable.
+
+    La fórmula utiliza una escala lineal donde:
+    - El puntaje mínimo de aprobación (nota 4.0) corresponde al % de exigencia del puntaje máximo
+    - El puntaje máximo (nota 7.0) corresponde al 100% del puntaje máximo
+    - Los puntajes inferiores al mínimo se escalan linealmente entre 1.0 y 3.9
 
     Args:
-        puntaje_porcentaje: Puntaje de 0 a 100
+        puntaje_obtenido: Puntaje obtenido por el alumno
+        puntaje_maximo: Puntaje máximo posible de la evaluación
+        exigencia: Porcentaje de exigencia para la nota 4.0 (por defecto 0.55 = 55%)
 
     Returns:
         Nota de 1.0 a 7.0
+
+    Ejemplos:
+        - Si puntaje_maximo=50 y exigencia=0.55:
+          * 50 puntos → 7.0
+          * 27.5 puntos (55%) → 4.0
+          * 0 puntos → 1.0
+        - Si puntaje_maximo=25 y exigencia=0.55:
+          * 25 puntos → 7.0
+          * 13.75 puntos (55%) → 4.0
+          * 0 puntos → 1.0
     """
-    if puntaje_porcentaje >= 85:
-        # 85-100% = 6.5-7.0
-        return round(6.5 + (puntaje_porcentaje - 85) / 15 * 0.5, 1)
-    elif puntaje_porcentaje >= 70:
-        # 70-84% = 6.0-6.4
-        return round(6.0 + (puntaje_porcentaje - 70) / 15 * 0.4, 1)
-    elif puntaje_porcentaje >= 60:
-        # 60-69% = 5.0-5.9
-        return round(5.0 + (puntaje_porcentaje - 60) / 10 * 0.9, 1)
-    elif puntaje_porcentaje >= 40:
-        # 40-59% = 4.0-4.9
-        return round(4.0 + (puntaje_porcentaje - 40) / 20 * 0.9, 1)
+    # Validar inputs
+    if puntaje_maximo <= 0:
+        return 1.0
+
+    if puntaje_obtenido < 0:
+        puntaje_obtenido = 0
+    elif puntaje_obtenido > puntaje_maximo:
+        puntaje_obtenido = puntaje_maximo
+
+    # Calcular puntaje mínimo de aprobación (nota 4.0)
+    puntaje_minimo_aprobacion = puntaje_maximo * exigencia
+
+    # Usar tolerancia para comparaciones de punto flotante (evitar errores de precisión)
+    EPSILON = 1e-9
+
+    if puntaje_obtenido >= puntaje_minimo_aprobacion - EPSILON:
+        # Escala de 4.0 a 7.0 (aprobado)
+        # Fórmula: 4.0 + ((puntaje - puntaje_minimo) / (puntaje_max - puntaje_minimo)) * 3.0
+        rango_puntaje = puntaje_maximo - puntaje_minimo_aprobacion
+        if rango_puntaje == 0 or abs(rango_puntaje) < EPSILON:
+            return 7.0
+        nota = 4.0 + ((puntaje_obtenido - puntaje_minimo_aprobacion) / rango_puntaje) * 3.0
     else:
-        # 0-39% = 1.0-3.9
-        return round(1.0 + puntaje_porcentaje / 40 * 2.9, 1)
+        # Escala de 1.0 a 3.9 (reprobado)
+        # Fórmula: 1.0 + (puntaje / puntaje_minimo) * 2.9
+        if puntaje_minimo_aprobacion == 0 or abs(puntaje_minimo_aprobacion) < EPSILON:
+            return 1.0
+        nota = 1.0 + (puntaje_obtenido / puntaje_minimo_aprobacion) * 2.9
+
+    return round(nota, 1)
 
 
 def corregir_evaluacion(
@@ -306,14 +351,33 @@ INSTRUCCIONES CRÍTICAS DE CORRECCIÓN:
    - Las preguntas SIN RESPONDER, vacías, o marcadas como "sin responder" deben recibir 0 PUNTOS
 
 2. **Cálculo de puntaje**:
-   - Calcula el puntaje sobre el TOTAL de preguntas (no solo las respondidas)
-   - Ejemplo: Si hay 15 preguntas y el alumno solo respondió 5 correctamente, el puntaje es 5/15 = 33.3%
-   - NO calcules el puntaje solo sobre las preguntas respondidas
+   - Calcula el puntaje OBTENIDO sobre el puntaje MÁXIMO (total de preguntas)
+   - Puntaje obtenido = suma de puntos de preguntas correctas (cada pregunta vale 1 punto)
+   - Puntaje máximo = total de preguntas
+   - Ejemplo: Si hay 15 preguntas y el alumno respondió 9 correctamente → puntaje_obtenido=9, puntaje_maximo=15
 
 3. **Evaluación y calificación**:
    - Compara cada respuesta con la pauta
-   - Asigna puntaje porcentual (0-100%) basado en: (preguntas correctas / total preguntas) × 100
-   - Convierte a nota chilena (1.0-7.0) usando la escala proporcionada
+   - Calcula la nota usando la FÓRMULA EXACTA con exigencia del 55%:
+
+FÓRMULA DE CÁLCULO DE NOTAS (EXIGENCIA 55%):
+- Puntaje mínimo de aprobación (nota 4.0) = 55% del puntaje máximo
+- Si puntaje_obtenido >= puntaje_mínimo:
+  * Nota = 4.0 + ((puntaje_obtenido - puntaje_mínimo) / (puntaje_máximo - puntaje_mínimo)) × 3.0
+- Si puntaje_obtenido < puntaje_mínimo:
+  * Nota = 1.0 + (puntaje_obtenido / puntaje_mínimo) × 2.9
+
+EJEMPLOS DE CÁLCULO:
+- Si hay 15 preguntas (puntaje máximo = 15):
+  * Puntaje mínimo para 4.0 = 15 × 0.55 = 8.25 puntos
+  * 15 puntos correctas → 7.0
+  * 8.25 puntos → 4.0
+  * 4 puntos → 2.4
+- Si hay 20 preguntas (puntaje máximo = 20):
+  * Puntaje mínimo para 4.0 = 20 × 0.55 = 11 puntos
+  * 20 puntos → 7.0
+  * 11 puntos → 4.0
+  * 5.5 puntos → 2.45
 
 4. **Identificar fortalezas**: ¿Qué conceptos o temas el alumno domina bien? ¿Qué aspectos fueron destacables?
 
@@ -327,13 +391,6 @@ INSTRUCCIONES CRÍTICAS DE CORRECCIÓN:
 
 9. **Ejercicios prácticos**: Sugiere ejercicios o actividades específicas para reforzar las áreas débiles
 
-ESCALA DE NOTAS CHILENA (ESTRICTA):
-- 1.0-3.9: Reprobado (0-39%)
-- 4.0-4.9: Mínimo aprobatorio (40-59%)
-- 5.0-5.9: Bueno (60-69%)
-- 6.0-6.4: Muy bueno (70-84%)
-- 6.5-7.0: Excelente (85-100%)
-
 IMPORTANTE: Si el alumno dejó muchas preguntas sin responder, esto debe reflejarse severamente en la nota.
 
 Responde ÚNICAMENTE con un JSON válido (sin markdown, sin backticks) con esta estructura exacta:
@@ -341,8 +398,9 @@ Responde ÚNICAMENTE con un JSON válido (sin markdown, sin backticks) con esta 
     "total_preguntas": 15,
     "preguntas_respondidas": 12,
     "preguntas_correctas": 9,
-    "puntaje_porcentaje": 60.0,
-    "nota": 5.5,
+    "puntaje_obtenido": 9.0,
+    "puntaje_maximo": 15.0,
+    "nota": 5.0,
     "fortalezas": [
         "Excelente comprensión del concepto X",
         "Buena aplicación de la metodología Y"
@@ -371,7 +429,7 @@ Responde ÚNICAMENTE con un JSON válido (sin markdown, sin backticks) con esta 
     "retroalimentacion_general": "Tu desempeño muestra comprensión de algunos conceptos, pero dejaste sin responder 3 de 15 preguntas. Es importante intentar todas las preguntas..."
 }}
 
-RECUERDA: El puntaje_porcentaje y la nota deben calcularse sobre el TOTAL de preguntas, no solo las respondidas."""
+RECUERDA: Calcula la nota usando la fórmula de exigencia 55% indicada arriba."""
 
     try:
         response = client.chat.completions.create(
@@ -407,7 +465,7 @@ RECUERDA: El puntaje_porcentaje y la nota deben calcularse sobre el TOTAL de pre
 
         # Validar que tenga los campos requeridos
         campos_requeridos = [
-            "nota", "puntaje_porcentaje", "fortalezas", "areas_mejora",
+            "nota", "puntaje_obtenido", "puntaje_maximo", "fortalezas", "areas_mejora",
             "patrones_errores", "progreso_observado", "recomendaciones_estudio",
             "ejercicios_recomendados", "retroalimentacion_general"
         ]
@@ -424,21 +482,17 @@ RECUERDA: El puntaje_porcentaje y la nota deben calcularse sobre el TOTAL de pre
         if "preguntas_correctas" not in resultado:
             resultado["preguntas_correctas"] = None
 
-        # Asegurar que la nota esté en el rango correcto (1.0 - 7.0)
-        nota = float(resultado["nota"])
-        if nota < 1.0:
-            nota = 1.0
-        elif nota > 7.0:
-            nota = 7.0
-        resultado["nota"] = round(nota, 1)
+        # Recalcular la nota usando nuestra función para asegurar consistencia
+        puntaje_obtenido = float(resultado.get("puntaje_obtenido", 0))
+        puntaje_maximo = float(resultado.get("puntaje_maximo", 1))
+        nota_calculada = _calcular_nota_chilena(puntaje_obtenido, puntaje_maximo)
 
-        # Asegurar que el puntaje esté en el rango correcto (0 - 100)
-        puntaje = float(resultado["puntaje_porcentaje"])
-        if puntaje < 0:
-            puntaje = 0
-        elif puntaje > 100:
-            puntaje = 100
-        resultado["puntaje_porcentaje"] = round(puntaje, 1)
+        # Usar la nota calculada en lugar de la que retorna OpenAI (para consistencia)
+        resultado["nota"] = nota_calculada
+
+        # Calcular y agregar puntaje_porcentaje para retrocompatibilidad
+        puntaje_porcentaje = (puntaje_obtenido / puntaje_maximo * 100) if puntaje_maximo > 0 else 0
+        resultado["puntaje_porcentaje"] = round(puntaje_porcentaje, 1)
 
         return resultado
 
