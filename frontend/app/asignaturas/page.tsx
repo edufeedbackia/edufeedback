@@ -8,6 +8,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { Header } from "@/components/header"
 import { X, HelpCircle } from "lucide-react"
 import { config } from "@/lib/config"
+import { useToast } from "@/components/toast"
 
 interface Asignatura {
   id: number
@@ -18,6 +19,7 @@ interface Asignatura {
 
 export default function AsignaturasPage() {
   const router = useRouter()
+  const { showToast } = useToast()
   const [asignaturas, setAsignaturas] = useState<Asignatura[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [showModal, setShowModal] = useState(false)
@@ -73,7 +75,7 @@ export default function AsignaturasPage() {
       const userEmail = localStorage.getItem("userEmail")
 
       if (!userEmail) {
-        alert("Error: No se encontró el email del usuario")
+        showToast("Error: No se encontró el email del usuario", "error")
         return
       }
 
@@ -112,7 +114,7 @@ export default function AsignaturasPage() {
         mensaje += `\n\nCorreos no procesados:\n${resultado.correos_invalidos.join("\n")}`
       }
 
-      alert(mensaje)
+      showToast(mensaje, "success")
 
       // Cerrar modal y limpiar formulario
       setShowModal(false)
@@ -131,7 +133,7 @@ export default function AsignaturasPage() {
       }
     } catch (error) {
       console.error("Error al crear asignatura:", error)
-      alert(`Error: ${error instanceof Error ? error.message : "Error desconocido"}`)
+      showToast(`Error: ${error instanceof Error ? error.message : "Error desconocido"}`, "error")
     }
   }
 

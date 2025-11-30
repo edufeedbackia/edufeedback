@@ -6,6 +6,8 @@ import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { config } from "@/lib/config"
 import { Loader2, UserPlus, Mail, Trash2, Copy, CheckCircle, Clock, Users } from "lucide-react"
+import { useConfirmDialog } from "@/components/confirm-dialog"
+import { useToast } from "@/components/toast"
 
 interface Alumno {
   id: number
@@ -36,6 +38,8 @@ export function GestionEstudiantes({ asignaturaId, asignaturaNombre }: GestionEs
   const [correosInvitar, setCorreosInvitar] = useState("")
   const [isInviting, setIsInviting] = useState(false)
   const [copiedToken, setCopiedToken] = useState<string | null>(null)
+  const { confirm, ConfirmDialogComponent } = useConfirmDialog()
+  const { showToast } = useToast()
 
   const cargarDatos = async () => {
     setIsLoading(true)
@@ -59,7 +63,7 @@ export function GestionEstudiantes({ asignaturaId, asignaturaNombre }: GestionEs
 
   const handleInvitar = async () => {
     if (!correosInvitar.trim()) {
-      alert("Por favor ingresa al menos un correo")
+      showToast("Por favor ingresa al menos un correo", "warning")
       return
     }
 
@@ -95,7 +99,7 @@ export function GestionEstudiantes({ asignaturaId, asignaturaNombre }: GestionEs
         mensaje += `\n\nCorreos no procesados:\n${resultado.correos_invalidos.join("\n")}`
       }
 
-      alert(mensaje)
+      showToast(mensaje, "success")
 
       // Limpiar y recargar
       setCorreosInvitar("")
@@ -103,15 +107,21 @@ export function GestionEstudiantes({ asignaturaId, asignaturaNombre }: GestionEs
       cargarDatos()
     } catch (error) {
       console.error("Error al invitar:", error)
-      alert(`Error: ${error instanceof Error ? error.message : "Error desconocido"}`)
+      showToast(`Error: ${error instanceof Error ? error.message : "Error desconocido"}`, "error")
     } finally {
       setIsInviting(false)
     }
   }
 
   const handleEliminarAlumno = async (alumnoId: number, nombreAlumno: string) => {
-    const confirmar = window.confirm(
-      `¿Estás seguro que deseas eliminar a ${nombreAlumno} de esta asignatura?`
+    const confirmar = await confirm(
+      `¿Estás seguro que deseas eliminar a ${nombreAlumno} de esta asignatura?`,
+      {
+        title: 'Eliminar Alumno',
+        variant: 'danger',
+        confirmText: 'Sí, eliminar',
+        cancelText: 'Cancelar'
+      }
     )
 
     if (!confirmar) return
@@ -125,16 +135,24 @@ export function GestionEstudiantes({ asignaturaId, asignaturaNombre }: GestionEs
         throw new Error("Error al eliminar alumno")
       }
 
-      alert("Alumno eliminado exitosamente")
+      showToast("Alumno eliminado exitosamente", "success")
       cargarDatos()
     } catch (error) {
       console.error("Error:", error)
-      alert("Error al eliminar alumno")
+      showToast("Error al eliminar alumno", "error")
     }
   }
 
   const handleCancelarInvitacion = async (invitacionId: number, correo: string) => {
-    const confirmar = window.confirm(`¿Estás seguro que deseas cancelar la invitación a ${correo}?`)
+    const confirmar = await confirm(
+      `¿Estás seguro que deseas cancelar la invitación a ${correo}?`,
+      {
+        title: 'Cancelar Invitación',
+        variant: 'warning',
+        confirmText: 'Sí, cancelar',
+        cancelText: 'No'
+      }
+    )
 
     if (!confirmar) return
 
@@ -147,11 +165,11 @@ export function GestionEstudiantes({ asignaturaId, asignaturaNombre }: GestionEs
         throw new Error("Error al cancelar invitación")
       }
 
-      alert("Invitación cancelada")
+      showToast("Invitación cancelada", "success")
       cargarDatos()
     } catch (error) {
       console.error("Error:", error)
-      alert("Error al cancelar invitación")
+      showToast("Error al cancelar invitación", "error")
     }
   }
 
@@ -339,14 +357,6 @@ export function GestionEstudiantes({ asignaturaId, asignaturaNombre }: GestionEs
               disabled={isInviting}
             />
 
-            <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-4 mb-6">
-              <p className="text-sm text-yellow-800">
-                ⚠️ <strong>Nota:</strong> El envío automático de emails está en desarrollo.
-                <br />
-                Los links de invitación se mostrarán en la tabla para que puedas compartirlos manualmente.
-              </p>
-            </div>
-
             <div className="flex justify-end gap-4">
               <Button
                 onClick={() => {
@@ -379,6 +389,9 @@ export function GestionEstudiantes({ asignaturaId, asignaturaNombre }: GestionEs
           </div>
         </div>
       )}
+
+      {/* Dialog de confirmación */}
+      {ConfirmDialogComponent}
     </div>
   )
 }

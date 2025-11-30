@@ -9,10 +9,12 @@ import Image from "next/image"
 import { Header } from "@/components/header"
 import { config } from "@/lib/config"
 import { Loader2, CheckCircle, XCircle } from "lucide-react"
+import { useToast } from "@/components/toast"
 
 function RegistroContent() {
   const searchParams = useSearchParams()
   const router = useRouter()
+  const { showToast } = useToast()
   const token = searchParams.get("token")
 
   const [isValidatingToken, setIsValidatingToken] = useState(true)
@@ -109,7 +111,7 @@ function RegistroContent() {
       }
 
       // Registro exitoso
-      alert(`¡Registro exitoso!\n\nYa puedes iniciar sesión con tu correo: ${invitacionData?.correo}`)
+      showToast(`¡Registro exitoso! Ya puedes iniciar sesión con tu correo: ${invitacionData?.correo}`, "success")
       router.push("/")
     } catch (err) {
       console.error("Error al registrarse:", err)

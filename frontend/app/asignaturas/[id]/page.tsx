@@ -3,10 +3,11 @@ import { useState, useEffect } from "react"
 import { useParams, useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Header } from "@/components/header"
-import { ArrowLeft } from "lucide-react"
+import { ArrowLeft, Upload, FileText, Folder, X } from "lucide-react"
 import { useToast } from "@/components/toast"
 import { config } from "@/lib/config"
 import { GestionEstudiantes } from "@/components/gestion-estudiantes"
+import { useConfirmDialog } from "@/components/confirm-dialog"
 
 interface Asignatura {
   id: number
@@ -30,12 +31,14 @@ export default function AsignaturaDetailPage() {
   const router = useRouter()
   const asignaturaId = Number.parseInt(params.id as string)
   const { showToast } = useToast()
+  const { confirm, ConfirmDialogComponent } = useConfirmDialog()
 
   const [asignatura, setAsignatura] = useState<Asignatura | null>(null)
   const [evaluaciones, setEvaluaciones] = useState<Evaluacion[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [isDeleting, setIsDeleting] = useState(false)
   const [activeTab, setActiveTab] = useState<"evaluaciones" | "estudiantes">("evaluaciones")
+  const [showContentModal, setShowContentModal] = useState(false)
 
   useEffect(() => {
     const fetchData = async () => {
@@ -101,13 +104,14 @@ export default function AsignaturaDetailPage() {
 
   const handleEliminarAsignatura = async () => {
     // Confirmación antes de eliminar
-    const confirmar = window.confirm(
-      `¿Estás seguro que deseas eliminar la asignatura "${asignatura?.nombre}"?\n\n` +
-      `Esta acción eliminará:\n` +
-      `- La asignatura\n` +
-      `- Todas las evaluaciones asociadas (${evaluaciones.length})\n` +
-      `- Todas las relaciones con alumnos y profesores\n\n` +
-      `Esta acción NO se puede deshacer.`
+    const confirmar = await confirm(
+      `Esta acción eliminará la asignatura "${asignatura?.nombre}", todas sus evaluaciones (${evaluaciones.length}) y relaciones con alumnos y profesores. Esta acción NO se puede deshacer.`,
+      {
+        title: '¿Eliminar Asignatura?',
+        variant: 'danger',
+        confirmText: 'Sí, eliminar',
+        cancelText: 'Cancelar'
+      }
     )
 
     if (!confirmar) return
@@ -165,6 +169,13 @@ export default function AsignaturaDetailPage() {
               className="px-6 py-3 rounded-lg font-medium"
             >
               {isDeleting ? "Eliminando..." : "Eliminar Asignatura"}
+            </Button>
+            <Button
+              onClick={() => setShowContentModal(true)}
+              className="bg-green-600 hover:bg-green-700 text-white px-6 py-3 rounded-lg font-medium flex items-center gap-2"
+            >
+              <Upload className="w-5 h-5" />
+              Subir Contenido
             </Button>
             <Button
               onClick={handleAgregarEvaluacion}
@@ -274,6 +285,144 @@ export default function AsignaturaDetailPage() {
           <p className="text-slate-300 italic">Universidad de Valparaíso</p>
         </div>
       </footer>
+
+      {/* Dialog de confirmación */}
+      {ConfirmDialogComponent}
+
+      {/* Modal de Subir Contenido (Demo) */}
+      {showContentModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center">
+          {/* Overlay */}
+          <div
+            className="absolute inset-0 bg-black/50 backdrop-blur-sm"
+            onClick={() => setShowContentModal(false)}
+          />
+
+          {/* Modal Content */}
+          <div className="relative bg-white rounded-lg shadow-2xl max-w-4xl w-full mx-4 max-h-[90vh] overflow-y-auto">
+            {/* Header */}
+            <div className="flex items-center justify-between p-6 border-b border-gray-200 bg-gradient-to-r from-green-600 to-green-700">
+              <div className="flex items-center gap-3">
+                <Upload className="w-6 h-6 text-white" />
+                <h2 className="text-2xl font-bold text-white">Gestión de Contenidos</h2>
+              </div>
+              <button
+                onClick={() => setShowContentModal(false)}
+                className="text-white hover:bg-white/20 rounded-full p-2 transition-colors"
+              >
+                <X className="w-6 h-6" />
+              </button>
+            </div>
+
+            {/* Body */}
+            <div className="p-6">
+              {/* Upload Area */}
+              <div className="border-2 border-dashed border-green-300 rounded-lg p-8 mb-6 bg-green-50 hover:bg-green-100 transition-colors cursor-pointer">
+                <div className="flex flex-col items-center justify-center text-center">
+                  <Upload className="w-16 h-16 text-green-600 mb-4" />
+                  <h3 className="text-xl font-semibold text-slate-800 mb-2">
+                    Arrastra archivos aquí o haz clic para seleccionar
+                  </h3>
+                  <p className="text-sm text-slate-600 mb-4">
+                    Soporta PDF, Word, PowerPoint, Excel, imágenes y videos
+                  </p>
+                  <Button className="bg-green-600 hover:bg-green-700 text-white">
+                    Seleccionar Archivos
+                  </Button>
+                </div>
+              </div>
+
+              {/* Carpetas y Archivos Demo */}
+              <div className="space-y-4">
+                <h3 className="text-lg font-semibold text-slate-800 mb-3 flex items-center gap-2">
+                  <Folder className="w-5 h-5 text-yellow-600" />
+                  Contenidos de la Asignatura
+                </h3>
+
+                {/* Lista de carpetas de ejemplo */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  {/* Carpeta 1 */}
+                  <div className="flex items-center gap-3 p-4 border border-gray-200 rounded-lg hover:bg-gray-50 cursor-pointer transition-colors">
+                    <Folder className="w-10 h-10 text-yellow-500 flex-shrink-0" />
+                    <div className="flex-1 min-w-0">
+                      <p className="font-semibold text-slate-800 truncate">Unidad 1 - Introducción</p>
+                      <p className="text-sm text-slate-500">5 archivos</p>
+                    </div>
+                  </div>
+
+                  {/* Carpeta 2 */}
+                  <div className="flex items-center gap-3 p-4 border border-gray-200 rounded-lg hover:bg-gray-50 cursor-pointer transition-colors">
+                    <Folder className="w-10 h-10 text-yellow-500 flex-shrink-0" />
+                    <div className="flex-1 min-w-0">
+                      <p className="font-semibold text-slate-800 truncate">Unidad 2 - Conceptos Básicos</p>
+                      <p className="text-sm text-slate-500">8 archivos</p>
+                    </div>
+                  </div>
+
+                  {/* Carpeta 3 */}
+                  <div className="flex items-center gap-3 p-4 border border-gray-200 rounded-lg hover:bg-gray-50 cursor-pointer transition-colors">
+                    <Folder className="w-10 h-10 text-yellow-500 flex-shrink-0" />
+                    <div className="flex-1 min-w-0">
+                      <p className="font-semibold text-slate-800 truncate">Material de Apoyo</p>
+                      <p className="text-sm text-slate-500">12 archivos</p>
+                    </div>
+                  </div>
+
+                  {/* Carpeta 4 */}
+                  <div className="flex items-center gap-3 p-4 border border-gray-200 rounded-lg hover:bg-gray-50 cursor-pointer transition-colors">
+                    <Folder className="w-10 h-10 text-yellow-500 flex-shrink-0" />
+                    <div className="flex-1 min-w-0">
+                      <p className="font-semibold text-slate-800 truncate">Ejercicios Prácticos</p>
+                      <p className="text-sm text-slate-500">15 archivos</p>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Archivos recientes de ejemplo */}
+                <div className="mt-6">
+                  <h4 className="text-md font-semibold text-slate-700 mb-3">Archivos Recientes</h4>
+                  <div className="space-y-2">
+                    <div className="flex items-center gap-3 p-3 border border-gray-200 rounded-lg hover:bg-gray-50">
+                      <FileText className="w-8 h-8 text-red-500 flex-shrink-0" />
+                      <div className="flex-1 min-w-0">
+                        <p className="font-medium text-slate-800 truncate">Presentación Clase 1.pdf</p>
+                        <p className="text-xs text-slate-500">2.4 MB • Subido hace 2 días</p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-3 p-3 border border-gray-200 rounded-lg hover:bg-gray-50">
+                      <FileText className="w-8 h-8 text-blue-500 flex-shrink-0" />
+                      <div className="flex-1 min-w-0">
+                        <p className="font-medium text-slate-800 truncate">Guía de Ejercicios.docx</p>
+                        <p className="text-xs text-slate-500">1.8 MB • Subido hace 5 días</p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-3 p-3 border border-gray-200 rounded-lg hover:bg-gray-50">
+                      <FileText className="w-8 h-8 text-green-500 flex-shrink-0" />
+                      <div className="flex-1 min-w-0">
+                        <p className="font-medium text-slate-800 truncate">Datos de Ejemplo.xlsx</p>
+                        <p className="text-xs text-slate-500">856 KB • Subido hace 1 semana</p>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Footer */}
+            <div className="flex items-center justify-between p-6 border-t border-gray-200 bg-gray-50">
+              <p className="text-sm text-slate-600">
+                <span className="font-semibold">Próximamente:</span> Gestión completa de archivos en la nube
+              </p>
+              <Button
+                onClick={() => setShowContentModal(false)}
+                className="bg-slate-600 hover:bg-slate-700 text-white"
+              >
+                Cerrar
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

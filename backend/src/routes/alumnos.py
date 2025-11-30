@@ -155,3 +155,74 @@ def obtener_evaluaciones_asignatura_alumno(alumno_id: int, asignatura_id: int):
         """, (alumno_id, asignatura_id))
         rows = cursor.fetchall()
         return [dict(row) for row in rows]
+
+@router.get("/{alumno_id}/notificaciones/reportes-disponibles")
+def obtener_notificaciones_reportes(alumno_id: int):
+    """
+    Obtener notificaciones de reportes disponibles que el alumno no ha visto
+    (o que solo ha visto una vez, cuando terminó la prueba).
+    """
+    with get_db() as conn:
+        cursor = conn.cursor()
+        cursor.execute("""
+            SELECT
+                e.id as evaluacion_id,
+                e.nombre as evaluacion_nombre,
+                a.id as asignatura_id,
+                a.nombre as asignatura_nombre,
+                ae.nota,
+                ae.fecha as fecha_entrega,
+                ae.hora as hora_entrega,
+                COALESCE(rv.numero_visualizacion, 0) as veces_visto
+            FROM alumno_evaluacion ae
+            INNER JOIN evaluacion e ON ae.evaluacion_id = e.id
+            INNER JOIN asignatura a ON e.asignatura_id = a.id
+            LEFT JOIN reporte_visualizaciones rv ON rv.alumno_id = ae.alumno_id AND rv.evaluacion_id = ae.evaluacion_id
+            WHERE ae.alumno_id = %s
+            AND ae.nota IS NOT NULL
+            AND (rv.numero_visualizacion IS NULL OR rv.numero_visualizacion <= 1)
+            ORDER BY ae.fecha DESC, ae.hora DESC
+        """, (alumno_id,))
+        rows = cursor.fetchall()
+        return [dict(row) for row in rows]
+
+@router.post("/{alumno_id}/reportes/{evaluacion_id}/marcar-visto")
+def marcar_reporte_visto(alumno_id: int, evaluacion_id: int):
+    """
+    Registra que el alumno ha visto el reporte de una evaluación.
+    Incrementa el contador de visualizaciones.
+    """
+    with get_db() as conn:
+        cursor = conn.cursor()
+
+        # Verificar si ya existe un registro de visualización
+        cursor.execute("""
+            SELECT id, numero_visualizacion
+            FROM reporte_visualizaciones
+            WHERE alumno_id = %s AND evaluacion_id = %s
+        """, (alumno_id, evaluacion_id))
+
+        existing = cursor.fetchone()
+
+        if existing:
+            # Incrementar el contador
+            nuevo_numero = existing['numero_visualizacion'] + 1
+            cursor.execute("""
+                UPDATE reporte_visualizaciones
+                SET numero_visualizacion = %s, fecha_visualizacion = NOW()
+                WHERE alumno_id = %s AND evaluacion_id = %s
+            """, (nuevo_numero, alumno_id, evaluacion_id))
+        else:
+            # Crear nuevo registro
+            cursor.execute("""
+                INSERT INTO reporte_visualizaciones (alumno_id, evaluacion_id, numero_visualizacion)
+                VALUES (%s, %s, 1)
+            """, (alumno_id, evaluacion_id))
+
+        conn.commit()
+
+        return {
+            "success": True,
+            "mensaje": "Reporte marcado como visto",
+            "visualizaciones": existing['numero_visualizacion'] + 1 if existing else 1
+        }

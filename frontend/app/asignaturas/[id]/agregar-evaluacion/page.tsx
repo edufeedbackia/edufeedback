@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input"
 import { Header } from "@/components/header"
 import { ArrowLeft, FileSpreadsheet, FileText, Send, Loader2, ArrowRight, RefreshCw } from "lucide-react"
 import { config } from "@/lib/config"
+import { useToast } from "@/components/toast"
 
 interface Asignatura {
   id: number
@@ -33,6 +34,7 @@ interface Pregunta {
 
 export default function AgregarEvaluacionPage() {
   const params = useParams()
+  const { showToast } = useToast()
   const router = useRouter()
   const asignaturaId = Number.parseInt(params.id as string)
 
@@ -99,12 +101,12 @@ export default function AgregarEvaluacionPage() {
 
   const handleHabilitarEvaluacion = async () => {
     if (!generatedQuestions) {
-      alert("No hay evaluación generada para habilitar")
+      showToast("No hay evaluación generada para habilitar", "warning")
       return
     }
 
     if (!evaluacionNombre || !fecha || !hora || !horaTermino) {
-      alert("Por favor completa todos los campos: título, fecha, hora de inicio y hora de término")
+      showToast("Por favor completa todos los campos: título, fecha, hora de inicio y hora de término", "warning")
       return
     }
 
@@ -115,7 +117,7 @@ export default function AgregarEvaluacionPage() {
     fechaHoraInicio.setHours(horaInicioH, horaInicioM, 0, 0)
 
     if (fechaHoraInicio <= ahora) {
-      alert("La fecha y hora de inicio deben ser posteriores al momento actual")
+      showToast("La fecha y hora de inicio deben ser posteriores al momento actual", "error")
       return
     }
 
@@ -125,13 +127,13 @@ export default function AgregarEvaluacionPage() {
     const minutosTermino = horaTerminoH * 60 + horaTerminoM
 
     if (minutosTermino <= minutosInicio) {
-      alert("La hora de término debe ser posterior a la hora de inicio")
+      showToast("La hora de término debe ser posterior a la hora de inicio", "error")
       return
     }
 
     // Validar que haya al menos una pregunta
     if (preguntas.length === 0) {
-      alert("Debes agregar al menos una pregunta antes de habilitar la evaluación")
+      showToast("Debes agregar al menos una pregunta antes de habilitar la evaluación", "warning")
       return
     }
 
@@ -154,13 +156,9 @@ export default function AgregarEvaluacionPage() {
     })
 
     if (preguntasIncompletas.length > 0) {
-      alert(
-        `Por favor completa las siguientes preguntas antes de habilitar:\n\n` +
-        `Preguntas incompletas: ${preguntasIncompletas.map(p => p.numero).join(", ")}\n\n` +
-        `Verifica que tengan:\n` +
-        `- Texto de la pregunta\n` +
-        `- Opciones (si es alternativa)\n` +
-        `- Respuesta correcta`
+      showToast(
+        `Por favor completa las preguntas ${preguntasIncompletas.map(p => p.numero).join(", ")}. Verifica que tengan texto, opciones (si es alternativa) y respuesta correcta.`,
+        "warning"
       )
       return
     }
@@ -206,13 +204,13 @@ export default function AgregarEvaluacionPage() {
       console.log("Evaluación habilitada:", data)
 
       // Mostrar mensaje de éxito
-      alert(`¡Evaluación habilitada exitosamente!\n\nAsignada a ${data.alumnos_asignados} estudiantes`)
+      showToast(`¡Evaluación habilitada exitosamente! Asignada a ${data.alumnos_asignados} estudiantes`, "success")
 
       // Redirigir de vuelta a la página de la asignatura
       router.push(`/asignaturas/${asignaturaId}`)
     } catch (error) {
       console.error("Error al habilitar evaluación:", error)
-      alert(`Error: ${error instanceof Error ? error.message : "No se pudo habilitar la evaluación"}`)
+      showToast(`Error: ${error instanceof Error ? error.message : "No se pudo habilitar la evaluación"}`, "error")
     } finally {
       setIsEnabling(false)
     }
@@ -349,7 +347,7 @@ export default function AgregarEvaluacionPage() {
     const lastAssistantMessage = messages.filter(m => m.role === "assistant").pop()
 
     if (!lastAssistantMessage) {
-      alert("No hay evaluación generada para enviar al preview")
+      showToast("No hay evaluación generada para enviar al preview", "warning")
       return
     }
 
@@ -552,10 +550,9 @@ Genera el JSON ahora:`,
       setMostrarEdicionManual(true)
       setPreguntas([]) // Limpiar preguntas para empezar desde cero
 
-      alert(
-        `No se pudo estructurar automáticamente la evaluación.\n\n` +
-        `Error: ${error instanceof Error ? error.message : "Formato inválido"}\n\n` +
-        `Puedes agregar las preguntas manualmente usando el formulario.`
+      showToast(
+        `No se pudo estructurar automáticamente la evaluación. Error: ${error instanceof Error ? error.message : "Formato inválido"}. Puedes agregar las preguntas manualmente.`,
+        "error"
       )
 
       // Enviar mensaje de reset incluso si hubo error

@@ -145,7 +145,6 @@ Responde ÚNICAMENTE con un JSON válido (sin markdown, sin backticks) con esta 
     "nota": <1.0-7.0 calculada con la fórmula de exigencia 55%>,
     "fortalezas": ["...", "..."],
     "areas_mejora": ["...", "..."],
-    "patrones_errores": ["...", "..."],
     "progreso_observado": "...",
     "recomendaciones_estudio": ["...", "..."],
     "ejercicios_recomendados": ["...", "..."],
@@ -185,7 +184,7 @@ Responde ÚNICAMENTE con un JSON válido (sin markdown, sin backticks) con esta 
         # Validar campos requeridos
         campos_requeridos = [
             "nota", "puntaje_obtenido", "puntaje_maximo", "fortalezas", "areas_mejora",
-            "patrones_errores", "progreso_observado", "recomendaciones_estudio",
+            "progreso_observado", "recomendaciones_estudio",
             "ejercicios_recomendados", "retroalimentacion_general"
         ]
 
@@ -221,7 +220,6 @@ Responde ÚNICAMENTE con un JSON válido (sin markdown, sin backticks) con esta 
             "nota": nota,
             "fortalezas": ["Respondió algunas preguntas correctamente"],
             "areas_mejora": ["Revisar las preguntas incorrectas o sin responder"],
-            "patrones_errores": ["Error en la evaluación automática"],
             "progreso_observado": "Evaluación parcialmente completada",
             "recomendaciones_estudio": ["Revisar el material de estudio"],
             "ejercicios_recomendados": ["Practicar con ejercicios similares"],
@@ -308,7 +306,6 @@ def corregir_evaluacion(
             - puntaje_porcentaje: float (0-100)
             - fortalezas: list[str]
             - areas_mejora: list[str]
-            - patrones_errores: list[str]
             - progreso_observado: str
             - recomendaciones_estudio: list[str]
             - ejercicios_recomendados: list[str]
@@ -410,11 +407,6 @@ Responde ÚNICAMENTE con un JSON válido (sin markdown, sin backticks) con esta 
         "Dejó sin responder las preguntas 5, 8 y 12",
         "Confusión en la aplicación de W"
     ],
-    "patrones_errores": [
-        "Tendencia a confundir A con B",
-        "Omite responder preguntas que requieren desarrollo largo",
-        "Falta de profundidad en las explicaciones"
-    ],
     "progreso_observado": "El alumno muestra comprensión parcial. Se observa que evita preguntas más complejas...",
     "recomendaciones_estudio": [
         "Revisar el capítulo X del material de estudio",
@@ -466,7 +458,7 @@ RECUERDA: Calcula la nota usando la fórmula de exigencia 55% indicada arriba.""
         # Validar que tenga los campos requeridos
         campos_requeridos = [
             "nota", "puntaje_obtenido", "puntaje_maximo", "fortalezas", "areas_mejora",
-            "patrones_errores", "progreso_observado", "recomendaciones_estudio",
+            "progreso_observado", "recomendaciones_estudio",
             "ejercicios_recomendados", "retroalimentacion_general"
         ]
 

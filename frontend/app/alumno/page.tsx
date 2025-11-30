@@ -23,10 +23,22 @@ interface EvaluacionPendiente {
   asignatura_nombre: string
 }
 
+interface NotificacionReporte {
+  evaluacion_id: number
+  evaluacion_nombre: string
+  asignatura_id: number
+  asignatura_nombre: string
+  nota: number
+  fecha_entrega: string
+  hora_entrega: string
+  veces_visto: number
+}
+
 export default function AlumnoPage() {
   const router = useRouter()
   const [asignaturas, setAsignaturas] = useState<Asignatura[]>([])
   const [evaluacionesPendientes, setEvaluacionesPendientes] = useState<EvaluacionPendiente[]>([])
+  const [notificaciones, setNotificaciones] = useState<NotificacionReporte[]>([])
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
@@ -60,6 +72,13 @@ export default function AlumnoPage() {
             const evaluacionesData = await evaluacionesRes.json()
             setEvaluacionesPendientes(evaluacionesData)
           }
+
+          // Obtenemos las notificaciones de reportes disponibles
+          const notificacionesRes = await fetch(`${config.apiUrl}/alumnos/${alumnoData.id}/notificaciones/reportes-disponibles`)
+          if (notificacionesRes.ok) {
+            const notificacionesData = await notificacionesRes.json()
+            setNotificaciones(notificacionesData)
+          }
         }
       } catch (error) {
         console.error("Error al cargar datos:", error)
@@ -71,15 +90,42 @@ export default function AlumnoPage() {
     fetchData()
   }, [router])
 
-  const notificaciones = [
-    "Asignatura - Evaluación Reporte Disponible",
-    "Asignatura - Evaluación Reporte Disponible",
-    "Asignatura - Evaluación Reporte Disponible",
-    "Asignatura - Evaluación Reporte Disponible",
-    "Asignatura - Evaluación Reporte Disponible",
-    "Asignatura - Evaluación Reporte Disponible",
-    "Asignatura - Evaluación",
-  ]
+  const calcularTiempoRestante = (fecha: string, hora: string): string => {
+    try {
+      // Parsear la fecha en formato YYYY-MM-DD y hora en formato HH:MM
+      const [year, month, day] = fecha.split('-').map(Number)
+      const [hours, minutes] = hora.split(':').map(Number)
+
+      // Crear fecha de la evaluación
+      const fechaEvaluacion = new Date(year, month - 1, day, hours, minutes)
+      const ahora = new Date()
+
+      // Calcular diferencia en milisegundos
+      const diff = fechaEvaluacion.getTime() - ahora.getTime()
+
+      // Si ya pasó
+      if (diff < 0) {
+        return "En curso"
+      }
+
+      // Calcular días, horas y minutos restantes
+      const dias = Math.floor(diff / (1000 * 60 * 60 * 24))
+      const horas = Math.floor((diff % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60))
+      const mins = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60))
+
+      if (dias > 0) {
+        return `En ${dias} día${dias > 1 ? 's' : ''}`
+      } else if (horas > 0) {
+        return `En ${horas} hora${horas > 1 ? 's' : ''}`
+      } else if (mins > 0) {
+        return `En ${mins} minuto${mins > 1 ? 's' : ''}`
+      } else {
+        return "Inminente"
+      }
+    } catch (error) {
+      return ""
+    }
+  }
 
   if (loading) {
     return (
@@ -135,34 +181,78 @@ export default function AlumnoPage() {
             <div className="lg:col-span-1 space-y-6">
               <h1 className="text-3xl font-bold text-slate-700">Alertas</h1>
 
-              <Card className="bg-blue-600 text-white border-0">
-                <CardContent className="p-4">
-                  <h3 className="text-lg font-semibold mb-4">Próximas Evaluaciones</h3>
-                  <div className="space-y-2">
-                    {evaluacionesPendientes.length === 0 ? (
-                      <div className="text-sm opacity-90 py-1">
-                        No hay evaluaciones pendientes
-                      </div>
-                    ) : (
-                      evaluacionesPendientes.map((evaluacion) => (
-                        <div key={evaluacion.evaluacion_id} className="text-sm opacity-90 py-1">
-                          {evaluacion.asignatura_nombre} - {evaluacion.evaluacion_nombre} - {evaluacion.fecha}
+              <Card
+                className="text-white border-0 overflow-hidden"
+                style={{
+                  backgroundImage: 'url(/images/card-background.png)',
+                  backgroundSize: 'cover',
+                  backgroundPosition: 'center',
+                }}
+              >
+                <CardContent className="p-4 relative">
+                  <div className="relative z-10">
+                    <h3 className="text-lg font-semibold mb-4">Próximas Evaluaciones</h3>
+                    <div className="space-y-2">
+                      {evaluacionesPendientes.length === 0 ? (
+                        <div className="text-sm opacity-90 py-1">
+                          No hay evaluaciones pendientes
                         </div>
-                      ))
-                    )}
+                      ) : (
+                        evaluacionesPendientes.map((evaluacion) => {
+                          const tiempoRestante = calcularTiempoRestante(evaluacion.fecha, evaluacion.hora)
+                          return (
+                            <div key={evaluacion.evaluacion_id} className="text-sm opacity-90 py-2 border-b border-white/20 last:border-0">
+                              <div className="font-medium">{evaluacion.asignatura_nombre}</div>
+                              <div>{evaluacion.evaluacion_nombre}</div>
+                              <div className="flex justify-between items-center mt-1.5">
+                                <span className="text-xs opacity-75">
+                                  {evaluacion.fecha} • {evaluacion.hora}
+                                </span>
+                                {tiempoRestante && (
+                                  <span className="text-xs font-semibold bg-white/20 px-2 py-0.5 rounded-full">
+                                    {tiempoRestante}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          )
+                        })
+                      )}
+                    </div>
                   </div>
                 </CardContent>
               </Card>
 
-              <Card className="bg-blue-600 text-white border-0">
-                <CardContent className="p-4">
-                  <h3 className="text-lg font-semibold mb-4">Notificaciones</h3>
-                  <div className="space-y-2">
-                    {notificaciones.map((notificacion, index) => (
-                      <div key={index} className="text-sm opacity-90 py-1">
-                        {notificacion}
-                      </div>
-                    ))}
+              <Card
+                className="text-white border-0 overflow-hidden"
+                style={{
+                  backgroundImage: 'url(/images/card-background.png)',
+                  backgroundSize: 'cover',
+                  backgroundPosition: 'center',
+                }}
+              >
+                <CardContent className="p-4 relative">
+                  <div className="relative z-10">
+                    <h3 className="text-lg font-semibold mb-4">Notificaciones</h3>
+                    <div className="space-y-2">
+                      {notificaciones.length === 0 ? (
+                        <div className="text-sm opacity-90 py-1">
+                          No hay notificaciones nuevas
+                        </div>
+                      ) : (
+                        notificaciones.map((notificacion) => (
+                          <div
+                            key={notificacion.evaluacion_id}
+                            className="text-sm opacity-90 py-2 border-b border-white/20 last:border-0 cursor-pointer hover:opacity-100 transition-opacity"
+                            onClick={() => router.push(`/alumno/asignaturas/${notificacion.asignatura_id}/evaluaciones/${notificacion.evaluacion_id}/reporte`)}
+                          >
+                            <div className="font-medium">{notificacion.asignatura_nombre}</div>
+                            <div className="text-xs mt-0.5">Reporte de {notificacion.evaluacion_nombre} disponible</div>
+                            <div className="text-xs opacity-75 mt-1">Nota: {notificacion.nota}</div>
+                          </div>
+                        ))
+                      )}
+                    </div>
                   </div>
                 </CardContent>
               </Card>

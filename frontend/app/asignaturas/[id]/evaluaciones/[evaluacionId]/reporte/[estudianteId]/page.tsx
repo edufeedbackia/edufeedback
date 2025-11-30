@@ -13,7 +13,6 @@ interface Reporte {
   puntaje_porcentaje: number
   fortalezas: string[]
   areas_mejora: string[]
-  patrones_errores: string[]
   progreso_observado: string
   recomendaciones_estudio: string[]
   ejercicios_recomendados: string[]
@@ -32,6 +31,14 @@ interface ReporteData {
   reporte: Reporte
 }
 
+interface Pregunta {
+  numero: number
+  texto: string
+  tipo: "alternativa" | "desarrollo"
+  opciones?: string[]
+  respuesta_correcta?: string
+}
+
 export default function ReporteEstudiantePage({
   params,
 }: {
@@ -43,10 +50,11 @@ export default function ReporteEstudiantePage({
   const estudianteId = Number.parseInt(params.estudianteId)
 
   const [reporteData, setReporteData] = useState<ReporteData | null>(null)
+  const [preguntas, setPreguntas] = useState<Pregunta[]>([])
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
-    const fetchReporte = async () => {
+    const fetchData = async () => {
       try {
         // Obtener el reporte del estudiante
         const reporteRes = await fetch(
@@ -59,14 +67,30 @@ export default function ReporteEstudiantePage({
         } else {
           console.error("No se pudo cargar el reporte")
         }
+
+        // Obtener las preguntas de la evaluación
+        const evaluacionRes = await fetch(`${config.apiUrl}/evaluaciones/${evaluacionId}`)
+        if (evaluacionRes.ok) {
+          const evaluacionData = await evaluacionRes.json()
+          if (evaluacionData.contenido) {
+            try {
+              const contenidoJSON = JSON.parse(evaluacionData.contenido)
+              if (contenidoJSON.preguntas && Array.isArray(contenidoJSON.preguntas)) {
+                setPreguntas(contenidoJSON.preguntas)
+              }
+            } catch (e) {
+              console.error("Error al parsear contenido:", e)
+            }
+          }
+        }
       } catch (error) {
-        console.error("Error al cargar reporte:", error)
+        console.error("Error al cargar datos:", error)
       } finally {
         setLoading(false)
       }
     }
 
-    fetchReporte()
+    fetchData()
   }, [evaluacionId, estudianteId])
 
   const formatFecha = (fecha: string) => {
@@ -204,22 +228,6 @@ export default function ReporteEstudiantePage({
           </div>
         )}
 
-        {/* Patrones de errores */}
-        {reporte.patrones_errores && reporte.patrones_errores.length > 0 && (
-          <div className="bg-orange-50 rounded-lg border border-orange-200 p-6 mb-6">
-            <h3 className="text-lg font-semibold text-orange-900 mb-3">
-              🔍 Patrones de Errores Detectados
-            </h3>
-            <ul className="space-y-2">
-              {reporte.patrones_errores.map((patron, index) => (
-                <li key={index} className="flex items-start">
-                  <span className="text-orange-600 mr-2">•</span>
-                  <MathRenderer content={patron} className="text-slate-700 flex-1" />
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
 
         {/* Progreso observado */}
         {reporte.progreso_observado && (
@@ -267,6 +275,107 @@ export default function ReporteEstudiantePage({
             </ul>
           </div>
         )}
+
+        {/* Comparación de Respuestas */}
+        {preguntas.length > 0 && reporteData.respuestas_alumno && (() => {
+          const respuestasAlumno = JSON.parse(reporteData.respuestas_alumno)
+
+          return (
+            <div className="bg-white rounded-lg border border-gray-200 p-6 mb-6">
+              <h3 className="text-xl font-bold text-slate-800 mb-4 flex items-center gap-2">
+                <span>📋</span>
+                Revisión de Respuestas del Estudiante
+              </h3>
+              <p className="text-sm text-slate-600 mb-6">
+                A continuación puedes ver las respuestas del estudiante comparadas con las respuestas correctas:
+              </p>
+
+              <div className="space-y-4">
+                {preguntas.map((pregunta) => {
+                  const respuestaAlumno = respuestasAlumno[pregunta.numero.toString()] || ""
+                  const respuestaCorrecta = pregunta.respuesta_correcta || ""
+                  const esCorrecta = pregunta.tipo === "alternativa"
+                    ? respuestaAlumno.trim().toUpperCase() === respuestaCorrecta.trim().toUpperCase()
+                    : null // Para desarrollo, no podemos comparar simplemente
+
+                  const esCaso = pregunta.texto.startsWith("CASO:") || pregunta.texto.startsWith("SITUACIÓN:")
+                  const etiqueta = esCaso ? pregunta.texto.split(":")[0] : `Pregunta ${pregunta.numero}`
+                  const textoPregunta = esCaso
+                    ? pregunta.texto.substring(pregunta.texto.indexOf(":") + 1).trim()
+                    : pregunta.texto
+
+                  return (
+                    <div
+                      key={pregunta.numero}
+                      className={`border-l-4 ${esCorrecta === true ? 'border-green-500 bg-green-50' : esCorrecta === false ? 'border-red-500 bg-red-50' : 'border-blue-500 bg-blue-50'} rounded-lg p-5`}
+                    >
+                      {/* Encabezado de la pregunta */}
+                      <div className="flex items-center justify-between mb-3">
+                        <span className={`inline-block ${esCaso ? 'bg-purple-600' : 'bg-blue-600'} text-white px-3 py-1 rounded-full text-sm font-semibold`}>
+                          {etiqueta}
+                        </span>
+                        {esCorrecta !== null && (
+                          <span className={`inline-flex items-center gap-1 px-3 py-1 rounded-full text-sm font-semibold ${esCorrecta ? 'bg-green-600 text-white' : 'bg-red-600 text-white'}`}>
+                            {esCorrecta ? '✓ Correcta' : '✗ Incorrecta'}
+                          </span>
+                        )}
+                      </div>
+
+                      {/* Texto de la pregunta */}
+                      <div className="mb-4">
+                        <MathRenderer content={textoPregunta} className="text-slate-700 font-medium" />
+                        <p className="text-xs text-slate-500 mt-1 italic">
+                          {pregunta.tipo === "alternativa" ? "Selección múltiple" : "Desarrollo"}
+                        </p>
+                      </div>
+
+                      {/* Opciones (si es alternativa) */}
+                      {pregunta.tipo === "alternativa" && pregunta.opciones && (
+                        <div className="mb-4 ml-4">
+                          {pregunta.opciones.map((opcion, idx) => {
+                            const letra = String.fromCharCode(65 + idx)
+                            const esRespuestaAlumno = letra === respuestaAlumno.trim().toUpperCase()
+                            const esRespuestaCorrecta = letra === respuestaCorrecta.trim().toUpperCase()
+
+                            return (
+                              <div
+                                key={idx}
+                                className={`flex items-start gap-2 p-2 rounded mb-1 ${
+                                  esRespuestaCorrecta ? 'bg-green-100 border border-green-300' :
+                                  esRespuestaAlumno ? 'bg-red-100 border border-red-300' :
+                                  'bg-white border border-gray-200'
+                                }`}
+                              >
+                                <span className="font-bold text-slate-700">{letra})</span>
+                                <span className="flex-1 text-slate-700">{opcion}</span>
+                                {esRespuestaCorrecta && <span className="text-green-600 font-bold">✓ Correcta</span>}
+                                {esRespuestaAlumno && !esRespuestaCorrecta && <span className="text-red-600 font-bold">Respuesta del estudiante</span>}
+                              </div>
+                            )
+                          })}
+                        </div>
+                      )}
+
+                      {/* Respuestas de desarrollo */}
+                      {pregunta.tipo === "desarrollo" && (
+                        <div className="space-y-3">
+                          <div className="bg-blue-100 border border-blue-300 rounded-lg p-4">
+                            <p className="text-sm font-semibold text-blue-900 mb-2">Respuesta del estudiante:</p>
+                            <MathRenderer content={respuestaAlumno || "Sin respuesta"} className="text-slate-700" />
+                          </div>
+                          <div className="bg-green-100 border border-green-300 rounded-lg p-4">
+                            <p className="text-sm font-semibold text-green-900 mb-2">Respuesta sugerida:</p>
+                            <MathRenderer content={respuestaCorrecta || "No especificada"} className="text-slate-700" />
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )
+                })}
+              </div>
+            </div>
+          )
+        })()}
 
         {/* Botón de acción */}
         <div className="flex justify-center mt-8">

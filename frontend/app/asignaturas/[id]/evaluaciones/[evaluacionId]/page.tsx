@@ -6,6 +6,8 @@ import { Header } from "@/components/header"
 import { ArrowLeft } from "lucide-react"
 import MathRenderer from "@/components/math-renderer"
 import { config } from "@/lib/config"
+import { useConfirmDialog } from "@/components/confirm-dialog"
+import { useToast } from "@/components/toast"
 
 interface Alumno {
   id: number
@@ -40,6 +42,8 @@ export default function EvaluacionDetailPage() {
   const router = useRouter()
   const asignaturaId = Number.parseInt(params.id as string)
   const evaluacionId = Number.parseInt(params.evaluacionId as string)
+  const { confirm, ConfirmDialogComponent } = useConfirmDialog()
+  const { showToast } = useToast()
 
   const [asignatura, setAsignatura] = useState<Asignatura | null>(null)
   const [evaluacion, setEvaluacion] = useState<Evaluacion | null>(null)
@@ -148,7 +152,7 @@ export default function EvaluacionDetailPage() {
 
   const handleGuardarRespuestas = async () => {
     if (!editedAnswers.trim()) {
-      alert("Las respuestas no pueden estar vacías")
+      showToast("Las respuestas no pueden estar vacías", "warning")
       return
     }
 
@@ -175,11 +179,11 @@ export default function EvaluacionDetailPage() {
         setEvaluacion({ ...evaluacion, respuestas_correctas: editedAnswers })
       }
 
-      alert("¡Respuestas correctas actualizadas exitosamente!")
+      showToast("¡Respuestas correctas actualizadas exitosamente!", "success")
       setShowEditModal(false)
     } catch (error) {
       console.error("Error al guardar respuestas:", error)
-      alert(`Error: ${error instanceof Error ? error.message : "No se pudo actualizar las respuestas"}`)
+      showToast(`Error: ${error instanceof Error ? error.message : "No se pudo actualizar las respuestas"}`, "error")
     } finally {
       setIsSaving(false)
     }
@@ -192,13 +196,14 @@ export default function EvaluacionDetailPage() {
     const alumnosCompletados = alumnos.filter(a => a.completada === 1).length
 
     // Confirmación antes de eliminar
-    const confirmar = window.confirm(
-      `¿Estás seguro que deseas eliminar la evaluación "${evaluacion.nombre}"?\n\n` +
-      `Esta acción eliminará:\n` +
-      `- La evaluación\n` +
-      `- Todas las notas y respuestas de los alumnos (${alumnosCompletados} ya han completado esta evaluación)\n` +
-      `- Todo el contenido y pauta de corrección\n\n` +
-      `Esta acción NO se puede deshacer.`
+    const confirmar = await confirm(
+      `Esta acción eliminará la evaluación "${evaluacion.nombre}", todas las notas y respuestas de ${alumnosCompletados} alumnos, y todo el contenido. Esta acción NO se puede deshacer.`,
+      {
+        title: '¿Eliminar Evaluación?',
+        variant: 'danger',
+        confirmText: 'Sí, eliminar',
+        cancelText: 'Cancelar'
+      }
     )
 
     if (!confirmar) return
@@ -214,13 +219,13 @@ export default function EvaluacionDetailPage() {
         throw new Error("Error al eliminar la evaluación")
       }
 
-      alert("Evaluación eliminada exitosamente")
+      showToast("Evaluación eliminada exitosamente", "success")
 
       // Redirigir a la página de la asignatura
       router.push(`/asignaturas/${asignaturaId}`)
     } catch (error) {
       console.error("Error al eliminar evaluación:", error)
-      alert("Error al eliminar la evaluación. Por favor, intenta nuevamente.")
+      showToast("Error al eliminar la evaluación. Por favor, intenta nuevamente.", "error")
     } finally {
       setIsDeleting(false)
     }
@@ -665,6 +670,9 @@ export default function EvaluacionDetailPage() {
           </div>
         </div>
       )}
+
+      {/* Dialog de confirmación */}
+      {ConfirmDialogComponent}
     </div>
   )
 }

@@ -87,6 +87,16 @@ export default function ReporteEvaluacionPage({
         if (reporteRes.ok) {
           const data = await reporteRes.json()
           setReporteData(data)
+
+          // Marcar el reporte como visto después de cargarlo
+          try {
+            await fetch(
+              `${config.apiUrl}/alumnos/${alumnoData.id}/reportes/${evaluacionId}/marcar-visto`,
+              { method: "POST" }
+            )
+          } catch (error) {
+            console.error("Error al marcar reporte como visto:", error)
+          }
         }
 
         // Obtener contenido de la evaluación (preguntas y respuestas correctas)
