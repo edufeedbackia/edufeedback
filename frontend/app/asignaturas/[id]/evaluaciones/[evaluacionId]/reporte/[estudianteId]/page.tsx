@@ -13,6 +13,7 @@ interface Reporte {
   puntaje_porcentaje: number
   fortalezas: string[]
   areas_mejora: string[]
+  patrones_errores: string[]
   progreso_observado: string
   recomendaciones_estudio: string[]
   ejercicios_recomendados: string[]
@@ -52,6 +53,7 @@ export default function ReporteEstudiantePage({
   const [reporteData, setReporteData] = useState<ReporteData | null>(null)
   const [preguntas, setPreguntas] = useState<Pregunta[]>([])
   const [loading, setLoading] = useState(true)
+  const [esEstructurada, setEsEstructurada] = useState(false)
 
   useEffect(() => {
     const fetchData = async () => {
@@ -68,19 +70,33 @@ export default function ReporteEstudiantePage({
           console.error("No se pudo cargar el reporte")
         }
 
-        // Obtener las preguntas de la evaluación
-        const evaluacionRes = await fetch(`${config.apiUrl}/evaluaciones/${evaluacionId}`)
-        if (evaluacionRes.ok) {
-          const evaluacionData = await evaluacionRes.json()
-          if (evaluacionData.contenido) {
-            try {
-              const contenidoJSON = JSON.parse(evaluacionData.contenido)
-              if (contenidoJSON.preguntas && Array.isArray(contenidoJSON.preguntas)) {
-                setPreguntas(contenidoJSON.preguntas)
-              }
-            } catch (e) {
-              console.error("Error al parsear contenido:", e)
+        // Obtener contenido de la evaluación (preguntas y respuestas correctas)
+        const contenidoRes = await fetch(`${config.apiUrl}/evaluaciones/${evaluacionId}/contenido`)
+
+        if (contenidoRes.ok) {
+          const contenidoData = await contenidoRes.json()
+
+          // Intentar parsear el contenido como JSON estructurado
+          try {
+            const contenidoParsed = JSON.parse(contenidoData.contenido)
+            if (contenidoParsed.preguntas && Array.isArray(contenidoParsed.preguntas)) {
+              setEsEstructurada(true)
+
+              // Parsear respuestas correctas
+              const respuestasCorrectasParsed = JSON.parse(contenidoData.respuestas_correctas || "{}")
+
+              // Agregar respuesta correcta a cada pregunta
+              const preguntasConRespuestas = contenidoParsed.preguntas.map((p: Pregunta) => ({
+                ...p,
+                respuesta_correcta: respuestasCorrectasParsed[p.numero.toString()] || ""
+              }))
+
+              setPreguntas(preguntasConRespuestas)
             }
+          } catch (e) {
+            // Si no es JSON válido, es evaluación en formato texto plano
+            setEsEstructurada(false)
+            console.error("Error al parsear contenido:", e)
           }
         }
       } catch (error) {
@@ -181,103 +197,8 @@ export default function ReporteEstudiantePage({
           )}
         </div>
 
-        {/* Retroalimentación general */}
-        {reporte.retroalimentacion_general && (
-          <div className="bg-blue-50 rounded-lg border border-blue-200 p-6 mb-6">
-            <h3 className="text-lg font-semibold text-blue-900 mb-3">
-              📝 Retroalimentación General
-            </h3>
-            <MathRenderer
-              content={reporte.retroalimentacion_general}
-              className="text-slate-700 leading-relaxed"
-            />
-          </div>
-        )}
-
-        {/* Fortalezas */}
-        {reporte.fortalezas && reporte.fortalezas.length > 0 && (
-          <div className="bg-green-50 rounded-lg border border-green-200 p-6 mb-6">
-            <h3 className="text-lg font-semibold text-green-900 mb-3">
-              ✅ Fortalezas Identificadas
-            </h3>
-            <ul className="space-y-2">
-              {reporte.fortalezas.map((fortaleza, index) => (
-                <li key={index} className="flex items-start">
-                  <span className="text-green-600 mr-2">•</span>
-                  <MathRenderer content={fortaleza} className="text-slate-700 flex-1" />
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
-
-        {/* Áreas de mejora */}
-        {reporte.areas_mejora && reporte.areas_mejora.length > 0 && (
-          <div className="bg-yellow-50 rounded-lg border border-yellow-200 p-6 mb-6">
-            <h3 className="text-lg font-semibold text-yellow-900 mb-3">
-              📈 Áreas de Mejora
-            </h3>
-            <ul className="space-y-2">
-              {reporte.areas_mejora.map((area, index) => (
-                <li key={index} className="flex items-start">
-                  <span className="text-yellow-600 mr-2">•</span>
-                  <MathRenderer content={area} className="text-slate-700 flex-1" />
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
-
-
-        {/* Progreso observado */}
-        {reporte.progreso_observado && (
-          <div className="bg-purple-50 rounded-lg border border-purple-200 p-6 mb-6">
-            <h3 className="text-lg font-semibold text-purple-900 mb-3">
-              📊 Progreso Observado
-            </h3>
-            <MathRenderer
-              content={reporte.progreso_observado}
-              className="text-slate-700 leading-relaxed"
-            />
-          </div>
-        )}
-
-        {/* Recomendaciones de estudio */}
-        {reporte.recomendaciones_estudio && reporte.recomendaciones_estudio.length > 0 && (
-          <div className="bg-indigo-50 rounded-lg border border-indigo-200 p-6 mb-6">
-            <h3 className="text-lg font-semibold text-indigo-900 mb-3">
-              💡 Recomendaciones de Estudio
-            </h3>
-            <ul className="space-y-2">
-              {reporte.recomendaciones_estudio.map((recomendacion, index) => (
-                <li key={index} className="flex items-start">
-                  <span className="text-indigo-600 mr-2">•</span>
-                  <MathRenderer content={recomendacion} className="text-slate-700 flex-1" />
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
-
-        {/* Ejercicios recomendados */}
-        {reporte.ejercicios_recomendados && reporte.ejercicios_recomendados.length > 0 && (
-          <div className="bg-teal-50 rounded-lg border border-teal-200 p-6 mb-6">
-            <h3 className="text-lg font-semibold text-teal-900 mb-3">
-              🎯 Ejercicios Prácticos Recomendados
-            </h3>
-            <ul className="space-y-2">
-              {reporte.ejercicios_recomendados.map((ejercicio, index) => (
-                <li key={index} className="flex items-start">
-                  <span className="text-teal-600 mr-2">•</span>
-                  <MathRenderer content={ejercicio} className="text-slate-700 flex-1" />
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
-
-        {/* Comparación de Respuestas */}
-        {preguntas.length > 0 && reporteData.respuestas_alumno && (() => {
+        {/* Comparación de Respuestas - PRIMERO */}
+        {esEstructurada && preguntas.length > 0 && reporteData.respuestas_alumno && (() => {
           const respuestasAlumno = JSON.parse(reporteData.respuestas_alumno)
 
           return (
@@ -296,7 +217,7 @@ export default function ReporteEstudiantePage({
                   const respuestaCorrecta = pregunta.respuesta_correcta || ""
                   const esCorrecta = pregunta.tipo === "alternativa"
                     ? respuestaAlumno.trim().toUpperCase() === respuestaCorrecta.trim().toUpperCase()
-                    : null // Para desarrollo, no podemos comparar simplemente
+                    : null
 
                   const esCaso = pregunta.texto.startsWith("CASO:") || pregunta.texto.startsWith("SITUACIÓN:")
                   const etiqueta = esCaso ? pregunta.texto.split(":")[0] : `Pregunta ${pregunta.numero}`
@@ -356,19 +277,38 @@ export default function ReporteEstudiantePage({
                         </div>
                       )}
 
-                      {/* Respuestas de desarrollo */}
-                      {pregunta.tipo === "desarrollo" && (
-                        <div className="space-y-3">
-                          <div className="bg-blue-100 border border-blue-300 rounded-lg p-4">
-                            <p className="text-sm font-semibold text-blue-900 mb-2">Respuesta del estudiante:</p>
-                            <MathRenderer content={respuestaAlumno || "Sin respuesta"} className="text-slate-700" />
-                          </div>
-                          <div className="bg-green-100 border border-green-300 rounded-lg p-4">
-                            <p className="text-sm font-semibold text-green-900 mb-2">Respuesta sugerida:</p>
-                            <MathRenderer content={respuestaCorrecta || "No especificada"} className="text-slate-700" />
-                          </div>
+                      {/* Respuestas (texto) */}
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-4">
+                        {/* Respuesta del estudiante */}
+                        <div className={`p-4 rounded-lg border ${esCorrecta === false ? 'bg-red-50 border-red-200' : 'bg-gray-50 border-gray-200'}`}>
+                          <p className="text-xs font-semibold text-slate-600 mb-2 uppercase">Respuesta del estudiante:</p>
+                          {pregunta.tipo === "alternativa" ? (
+                            <p className={`text-2xl font-bold ${esCorrecta ? 'text-green-600' : 'text-red-600'}`}>
+                              {respuestaAlumno || "Sin respuesta"}
+                            </p>
+                          ) : (
+                            <MathRenderer
+                              content={respuestaAlumno || "Sin respuesta"}
+                              className="text-slate-700 text-sm whitespace-pre-wrap"
+                            />
+                          )}
                         </div>
-                      )}
+
+                        {/* Respuesta correcta */}
+                        <div className="p-4 rounded-lg bg-green-50 border border-green-200">
+                          <p className="text-xs font-semibold text-green-800 mb-2 uppercase">Respuesta correcta:</p>
+                          {pregunta.tipo === "alternativa" ? (
+                            <p className="text-2xl font-bold text-green-600">
+                              {respuestaCorrecta}
+                            </p>
+                          ) : (
+                            <MathRenderer
+                              content={respuestaCorrecta}
+                              className="text-slate-700 text-sm whitespace-pre-wrap"
+                            />
+                          )}
+                        </div>
+                      </div>
                     </div>
                   )
                 })}
@@ -376,6 +316,117 @@ export default function ReporteEstudiantePage({
             </div>
           )
         })()}
+
+        {/* Retroalimentación general - DESPUÉS */}
+        {reporte.retroalimentacion_general && (
+          <div className="bg-blue-50 rounded-lg border border-blue-200 p-6 mb-6">
+            <h3 className="text-lg font-semibold text-blue-900 mb-3">
+              📝 Retroalimentación General
+            </h3>
+            <MathRenderer
+              content={reporte.retroalimentacion_general}
+              className="text-slate-700 leading-relaxed"
+            />
+          </div>
+        )}
+
+        {/* Fortalezas */}
+        {reporte.fortalezas && reporte.fortalezas.length > 0 && (
+          <div className="bg-green-50 rounded-lg border border-green-200 p-6 mb-6">
+            <h3 className="text-lg font-semibold text-green-900 mb-3">
+              ✅ Fortalezas Identificadas
+            </h3>
+            <ul className="space-y-2">
+              {reporte.fortalezas.map((fortaleza, index) => (
+                <li key={index} className="flex items-start">
+                  <span className="text-green-600 mr-2">•</span>
+                  <MathRenderer content={fortaleza} className="text-slate-700 flex-1" />
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        {/* Áreas de mejora */}
+        {reporte.areas_mejora && reporte.areas_mejora.length > 0 && (
+          <div className="bg-yellow-50 rounded-lg border border-yellow-200 p-6 mb-6">
+            <h3 className="text-lg font-semibold text-yellow-900 mb-3">
+              📈 Áreas de Mejora
+            </h3>
+            <ul className="space-y-2">
+              {reporte.areas_mejora.map((area, index) => (
+                <li key={index} className="flex items-start">
+                  <span className="text-yellow-600 mr-2">•</span>
+                  <MathRenderer content={area} className="text-slate-700 flex-1" />
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        {/* Patrones de errores */}
+        {reporte.patrones_errores && reporte.patrones_errores.length > 0 && (
+          <div className="bg-orange-50 rounded-lg border border-orange-200 p-6 mb-6">
+            <h3 className="text-lg font-semibold text-orange-900 mb-3">
+              🔍 Patrones de Errores Detectados
+            </h3>
+            <ul className="space-y-2">
+              {reporte.patrones_errores.map((patron, index) => (
+                <li key={index} className="flex items-start">
+                  <span className="text-orange-600 mr-2">•</span>
+                  <MathRenderer content={patron} className="text-slate-700 flex-1" />
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        {/* Progreso observado */}
+        {reporte.progreso_observado && (
+          <div className="bg-purple-50 rounded-lg border border-purple-200 p-6 mb-6">
+            <h3 className="text-lg font-semibold text-purple-900 mb-3">
+              📊 Progreso Observado
+            </h3>
+            <MathRenderer
+              content={reporte.progreso_observado}
+              className="text-slate-700 leading-relaxed"
+            />
+          </div>
+        )}
+
+        {/* Recomendaciones de estudio */}
+        {reporte.recomendaciones_estudio && reporte.recomendaciones_estudio.length > 0 && (
+          <div className="bg-indigo-50 rounded-lg border border-indigo-200 p-6 mb-6">
+            <h3 className="text-lg font-semibold text-indigo-900 mb-3">
+              💡 Recomendaciones de Estudio
+            </h3>
+            <ul className="space-y-2">
+              {reporte.recomendaciones_estudio.map((recomendacion, index) => (
+                <li key={index} className="flex items-start">
+                  <span className="text-indigo-600 mr-2">•</span>
+                  <MathRenderer content={recomendacion} className="text-slate-700 flex-1" />
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        {/* Ejercicios recomendados */}
+        {reporte.ejercicios_recomendados && reporte.ejercicios_recomendados.length > 0 && (
+          <div className="bg-teal-50 rounded-lg border border-teal-200 p-6 mb-6">
+            <h3 className="text-lg font-semibold text-teal-900 mb-3">
+              🎯 Ejercicios Prácticos Recomendados
+            </h3>
+            <ul className="space-y-2">
+              {reporte.ejercicios_recomendados.map((ejercicio, index) => (
+                <li key={index} className="flex items-start">
+                  <span className="text-teal-600 mr-2">•</span>
+                  <MathRenderer content={ejercicio} className="text-slate-700 flex-1" />
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
 
         {/* Botón de acción */}
         <div className="flex justify-center mt-8">

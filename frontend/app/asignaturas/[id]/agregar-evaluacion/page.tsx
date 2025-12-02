@@ -3,6 +3,7 @@ import { useParams, useRouter } from "next/navigation"
 import { useState, useRef, useEffect } from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { Textarea } from "@/components/ui/textarea"
 import { Header } from "@/components/header"
 import { ArrowLeft, FileSpreadsheet, FileText, Send, Loader2, ArrowRight, RefreshCw } from "lucide-react"
 import { config } from "@/lib/config"
@@ -801,14 +802,22 @@ Genera el JSON ahora:`,
                 )}
 
                 <form onSubmit={handleSendMessage} className="flex gap-2">
-                  <Input
+                  <Textarea
                     value={inputMessage}
                     onChange={(e) => setInputMessage(e.target.value)}
                     placeholder="Escribe tu mensaje aquí..."
-                    className="flex-1"
+                    className="flex-1 resize-y min-h-[50px] max-h-[200px]"
                     disabled={isLoading}
+                    rows={2}
+                    onKeyDown={(e) => {
+                      // Enviar con Ctrl+Enter o Cmd+Enter
+                      if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+                        e.preventDefault()
+                        handleSendMessage(e)
+                      }
+                    }}
                   />
-                  <Button type="submit" disabled={isLoading || !inputMessage.trim()} className="bg-blue-600 hover:bg-blue-700">
+                  <Button type="submit" disabled={isLoading || !inputMessage.trim()} className="bg-blue-600 hover:bg-blue-700 self-end">
                     <Send className="w-4 h-4" />
                   </Button>
                 </form>
