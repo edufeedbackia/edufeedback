@@ -3,18 +3,28 @@ from typing import List
 from ..models.schemas import EvaluacionCreate, EvaluacionResponse, NotaCreate, NotaResponse, EvaluacionHabilitarCreate, EvaluacionSubmitCreate
 from ..config.database import get_db
 from ..services.openai_service import corregir_evaluacion, generar_reporte_global_curso
-from datetime import datetime, date, time, timezone, timedelta
+from datetime import datetime, date, time
+from zoneinfo import ZoneInfo
 import json
 
 router = APIRouter(prefix="/evaluaciones", tags=["evaluaciones"])
 
-# Zona horaria de Chile (UTC-3 en horario de verano, UTC-4 en horario estándar)
-# Chile usa DST desde septiembre hasta abril aproximadamente
-CHILE_TZ = timezone(timedelta(hours=-3))
+# Zona horaria de Chile con manejo automático de horario de verano (DST)
+CHILE_TZ = ZoneInfo("America/Santiago")
 
 def get_chile_time():
-    """Obtiene la hora actual en zona horaria de Chile."""
+    """Obtiene la hora actual en zona horaria de Chile con manejo correcto de DST."""
     return datetime.now(CHILE_TZ)
+
+@router.get("/server-time")
+def obtener_hora_servidor():
+    """Devuelve la hora actual del servidor en zona horaria de Chile."""
+    ahora = get_chile_time()
+    return {
+        "datetime": ahora.isoformat(),
+        "timestamp": int(ahora.timestamp() * 1000),  # Timestamp en milisegundos
+        "timezone": "America/Santiago"
+    }
 
 def validar_fecha_hora_evaluacion(fecha_str: str, hora_inicio_str: str, hora_termino_str: str):
     """
@@ -112,11 +122,33 @@ def obtener_contenido_evaluacion(evaluacion_id: int):
     """Obtener el contenido completo de una evaluación (preguntas y respuestas correctas)."""
     with get_db() as conn:
         cursor = conn.cursor()
-        cursor.execute("SELECT id, nombre, fecha, hora, contenido, respuestas_correctas, asignatura_id FROM evaluacion WHERE id = %s", (evaluacion_id,))
+        cursor.execute("SELECT id, nombre, fecha, hora, hora_termino, contenido, respuestas_correctas, asignatura_id FROM evaluacion WHERE id = %s", (evaluacion_id,))
         row = cursor.fetchone()
         if not row:
             raise HTTPException(status_code=404, detail="Evaluación no encontrada")
-        return dict(row)
+
+        # Convertir a dict y agregar timestamps para el frontend
+        evaluacion_dict = dict(row)
+
+        # Crear datetime en zona horaria de Chile para timestamp preciso
+        fecha_str = str(evaluacion_dict['fecha'])
+        hora_str = str(evaluacion_dict['hora'])
+
+        # Combinar fecha y hora en zona horaria de Chile
+        fecha_hora_inicio = datetime.strptime(f"{fecha_str} {hora_str}", "%Y-%m-%d %H:%M:%S")
+        fecha_hora_inicio = fecha_hora_inicio.replace(tzinfo=CHILE_TZ)
+
+        # Agregar timestamp de inicio (en milisegundos para JavaScript)
+        evaluacion_dict['timestamp_inicio'] = int(fecha_hora_inicio.timestamp() * 1000)
+
+        # Si hay hora de término, calcular su timestamp también
+        if evaluacion_dict.get('hora_termino'):
+            hora_termino_str = str(evaluacion_dict['hora_termino'])
+            fecha_hora_termino = datetime.strptime(f"{fecha_str} {hora_termino_str}", "%Y-%m-%d %H:%M:%S")
+            fecha_hora_termino = fecha_hora_termino.replace(tzinfo=CHILE_TZ)
+            evaluacion_dict['timestamp_termino'] = int(fecha_hora_termino.timestamp() * 1000)
+
+        return evaluacion_dict
 
 @router.put("/{evaluacion_id}/respuestas")
 def actualizar_respuestas_correctas(evaluacion_id: int, respuestas: dict):

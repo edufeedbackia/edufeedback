@@ -13,7 +13,6 @@ interface Alumno {
   id: number
   nombre: string
   correo: string
-  malla: string
 }
 
 interface InvitacionPendiente {
@@ -243,7 +242,6 @@ export function GestionEstudiantes({ asignaturaId, asignaturaNombre }: GestionEs
                 <tr>
                   <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Nombre</th>
                   <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Correo</th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Malla</th>
                   <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase">Acciones</th>
                 </tr>
               </thead>
@@ -254,7 +252,6 @@ export function GestionEstudiantes({ asignaturaId, asignaturaNombre }: GestionEs
                       {alumno.nombre}
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600">{alumno.correo}</td>
-                    <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600">{alumno.malla}</td>
                     <td className="px-6 py-4 whitespace-nowrap text-right text-sm">
                       <Button
                         size="sm"

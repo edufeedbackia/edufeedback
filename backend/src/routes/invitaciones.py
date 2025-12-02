@@ -160,7 +160,7 @@ def listar_alumnos_e_invitaciones(asignatura_id: int):
         try:
             # Obtener alumnos registrados y matriculados
             cursor.execute("""
-                SELECT a.id, a.nombre, a.correo, a.malla,
+                SELECT a.id, a.nombre, a.correo,
                        aa.anio, aa.periodo
                 FROM alumno a
                 INNER JOIN alumno_asignatura aa ON a.id = aa.alumno_id

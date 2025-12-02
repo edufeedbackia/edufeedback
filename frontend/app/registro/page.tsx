@@ -29,7 +29,6 @@ function RegistroContent() {
     nombre: "",
     password: "",
     confirmPassword: "",
-    malla: "",
   })
 
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -100,7 +99,6 @@ function RegistroContent() {
           token: token,
           nombre: formData.nombre,
           password: formData.password,
-          malla: formData.malla || "Sin especificar",
         }),
       })
 
@@ -221,21 +219,6 @@ function RegistroContent() {
                   value={formData.nombre}
                   onChange={(e) => setFormData({ ...formData, nombre: e.target.value })}
                   required
-                  disabled={isSubmitting}
-                />
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="malla" className="text-slate-700 font-medium">
-                  Malla Curricular (opcional):
-                </Label>
-                <Input
-                  id="malla"
-                  type="text"
-                  placeholder="Ej: Ingeniería Civil 2020"
-                  className="h-12 border-slate-400 rounded-lg"
-                  value={formData.malla}
-                  onChange={(e) => setFormData({ ...formData, malla: e.target.value })}
                   disabled={isSubmitting}
                 />
               </div>

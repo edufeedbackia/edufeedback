@@ -40,7 +40,6 @@ class ProfesorResponse(ProfesorBase):
 class AlumnoBase(BaseModel):
     nombre: str
     correo: EmailStr
-    malla: str
 
 class AlumnoCreate(AlumnoBase):
     usuario_id: Optional[int] = None
@@ -179,7 +178,6 @@ class RegistroConTokenRequest(BaseModel):
     token: str
     nombre: str
     password: str
-    malla: str = "Sin especificar"  # Para alumnos
 
 class RegistroConTokenResponse(BaseModel):
     success: bool

@@ -14,6 +14,8 @@ interface Evaluacion {
   hora_termino?: string
   contenido: string
   asignatura_id: number
+  timestamp_inicio?: number
+  timestamp_termino?: number
 }
 
 interface Asignatura {
@@ -95,34 +97,42 @@ export default function TomarEvaluacionPage({
     let autoEnviado = false
 
     const verificarDisponibilidad = () => {
-      const ahora = new Date()
+      // Obtener hora actual del navegador (en milisegundos)
+      const ahora = Date.now()
 
-      // Construir fecha/hora de inicio
-      const [horaInicioH, horaInicioM] = evaluacion.hora.split(':').map(Number)
-      const fechaHoraInicio = new Date(evaluacion.fecha)
-      fechaHoraInicio.setHours(horaInicioH, horaInicioM, 0, 0)
+      // Usar timestamps del servidor (en hora de Chile) si están disponibles
+      // Esto garantiza sincronización correcta independiente de la zona horaria del cliente
+      let timestampInicio: number
+      let timestampTermino: number | null = null
 
-      // Construir fecha/hora de término
-      let fechaHoraTermino: Date | null = null
-      if (evaluacion.hora_termino) {
-        const [horaTerminoH, horaTerminoM, horaTerminoS = 0] = evaluacion.hora_termino.split(':').map(Number)
-        fechaHoraTermino = new Date(evaluacion.fecha)
-        fechaHoraTermino.setHours(horaTerminoH, horaTerminoM, horaTerminoS, 0)
+      if (evaluacion.timestamp_inicio) {
+        // Usar timestamps del servidor (preferido)
+        timestampInicio = evaluacion.timestamp_inicio
+        timestampTermino = evaluacion.timestamp_termino || null
+      } else {
+        // Fallback: construir desde fecha/hora (interpretando como hora local)
+        const fechaHoraInicio = new Date(evaluacion.fecha + 'T' + evaluacion.hora)
+        timestampInicio = fechaHoraInicio.getTime()
+
+        if (evaluacion.hora_termino) {
+          const fechaHoraTermino = new Date(evaluacion.fecha + 'T' + evaluacion.hora_termino)
+          timestampTermino = fechaHoraTermino.getTime()
+        }
       }
 
       // Verificar si la evaluación está disponible
-      if (ahora < fechaHoraInicio) {
+      if (ahora < timestampInicio) {
         setEvaluacionDisponible(false)
         setEvaluacionExpirada(false)
 
         // Calcular tiempo hasta el inicio
-        const diffMs = fechaHoraInicio.getTime() - ahora.getTime()
+        const diffMs = timestampInicio - ahora
         const diffHoras = Math.floor(diffMs / (1000 * 60 * 60))
         const diffMinutos = Math.floor((diffMs % (1000 * 60 * 60)) / (1000 * 60))
         const diffSegundos = Math.floor((diffMs % (1000 * 60)) / 1000)
 
         setTiempoRestante(`Disponible en: ${diffHoras}h ${diffMinutos}m ${diffSegundos}s`)
-      } else if (fechaHoraTermino && ahora >= fechaHoraTermino) {
+      } else if (timestampTermino && ahora >= timestampTermino) {
         setEvaluacionDisponible(false)
         setEvaluacionExpirada(true)
         setTiempoRestante("Evaluación finalizada")
@@ -138,8 +148,8 @@ export default function TomarEvaluacionPage({
         setEvaluacionExpirada(false)
 
         // Calcular tiempo restante
-        if (fechaHoraTermino) {
-          const diffMs = fechaHoraTermino.getTime() - ahora.getTime()
+        if (timestampTermino) {
+          const diffMs = timestampTermino - ahora
           const diffHoras = Math.floor(diffMs / (1000 * 60 * 60))
           const diffMinutos = Math.floor((diffMs % (1000 * 60 * 60)) / (1000 * 60))
           const diffSegundos = Math.floor((diffMs % (1000 * 60)) / 1000)

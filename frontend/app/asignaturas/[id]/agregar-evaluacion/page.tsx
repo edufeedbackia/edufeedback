@@ -969,8 +969,8 @@ Genera el JSON ahora:`,
                           value={pregunta.texto}
                           onChange={(e) => actualizarTextoPregunta(pregunta.numero, e.target.value)}
                           placeholder="Escribe el texto de la pregunta..."
-                          className="w-full p-2 border border-gray-300 rounded text-sm resize-none focus:ring-2 focus:ring-blue-500"
-                          rows={2}
+                          className="w-full p-2 border border-gray-300 rounded text-sm resize-y focus:ring-2 focus:ring-blue-500 min-h-[60px]"
+                          rows={3}
                         />
                       </div>
 
@@ -1075,8 +1075,8 @@ Genera el JSON ahora:`,
                             value={pregunta.respuesta_correcta || ""}
                             onChange={(e) => actualizarRespuestaCorrecta(pregunta.numero, e.target.value)}
                             placeholder="Escribe la respuesta correcta esperada para esta pregunta de desarrollo..."
-                            className="w-full p-2 border border-green-300 rounded focus:ring-2 focus:ring-green-500 resize-none"
-                            rows={3}
+                            className="w-full p-2 border border-green-300 rounded focus:ring-2 focus:ring-green-500 resize-y min-h-[80px]"
+                            rows={4}
                           />
                         )}
                       </div>

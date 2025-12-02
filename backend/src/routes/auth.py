@@ -121,8 +121,8 @@ def registro_con_token(registro: RegistroConTokenRequest):
 
             # 4. Crear alumno
             cursor.execute(
-                "INSERT INTO alumno (nombre, correo, malla, usuario_id) VALUES (%s, %s, %s, %s) RETURNING id",
-                (registro.nombre, correo, registro.malla, usuario_id)
+                "INSERT INTO alumno (nombre, correo, usuario_id) VALUES (%s, %s, %s) RETURNING id",
+                (registro.nombre, correo, usuario_id)
             )
             alumno_id = cursor.fetchone()['id']
 
