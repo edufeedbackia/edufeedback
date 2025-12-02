@@ -110,18 +110,8 @@ export default function AgregarEvaluacionPage() {
       return
     }
 
-    // Validar que la fecha y hora de inicio no sean anteriores al momento actual
-    const ahora = new Date()
+    // Validar que la hora de término sea posterior a la hora de inicio (solo validación de formato)
     const [horaInicioH, horaInicioM] = hora.split(':').map(Number)
-    const fechaHoraInicio = new Date(fecha)
-    fechaHoraInicio.setHours(horaInicioH, horaInicioM, 0, 0)
-
-    if (fechaHoraInicio <= ahora) {
-      showToast("La fecha y hora de inicio deben ser posteriores al momento actual", "error")
-      return
-    }
-
-    // Validar que la hora de término sea posterior a la hora de inicio
     const [horaTerminoH, horaTerminoM] = horaTermino.split(':').map(Number)
     const minutosInicio = horaInicioH * 60 + horaInicioM
     const minutosTermino = horaTerminoH * 60 + horaTerminoM
