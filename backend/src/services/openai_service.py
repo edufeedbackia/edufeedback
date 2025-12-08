@@ -10,6 +10,116 @@ import json
 client = OpenAI(api_key=settings.OPENAI_API_KEY)
 
 
+def _evaluar_pregunta_desarrollo(
+    pregunta_texto: str,
+    respuesta_alumno: str,
+    respuesta_correcta: str
+) -> dict:
+    """
+    Evalúa una pregunta de desarrollo usando IA para determinar si es correcta
+    y asignar un puntaje parcial.
+
+    Args:
+        pregunta_texto: El texto de la pregunta
+        respuesta_alumno: La respuesta proporcionada por el alumno
+        respuesta_correcta: La respuesta correcta/rúbrica esperada
+
+    Returns:
+        dict con:
+            - es_correcta: bool (si cumple criterios mínimos, generalmente >60%)
+            - puntaje_parcial: float (0.0 a 1.0)
+            - retroalimentacion: str (feedback específico)
+    """
+    prompt = f"""Eres un profesor experto evaluando una pregunta de desarrollo.
+
+PREGUNTA:
+{pregunta_texto}
+
+RESPUESTA CORRECTA/RÚBRICA ESPERADA:
+{respuesta_correcta}
+
+RESPUESTA DEL ALUMNO:
+{respuesta_alumno}
+
+INSTRUCCIONES DE EVALUACIÓN:
+1. Compara la respuesta del alumno con la respuesta correcta/rúbrica
+2. Evalúa la comprensión conceptual, no la redacción exacta
+3. Considera respuestas parcialmente correctas
+4. Asigna un puntaje de 0.0 a 1.0:
+   - 1.0: Respuesta completa y correcta
+   - 0.7-0.9: Respuesta mayormente correcta con detalles menores faltantes
+   - 0.5-0.6: Respuesta parcialmente correcta
+   - 0.3-0.4: Respuesta incompleta pero con algunos conceptos correctos
+   - 0.0-0.2: Respuesta incorrecta o vacía
+
+5. Marca como "correcta" si el puntaje es >= 0.6 (60% de comprensión)
+
+6. Proporciona retroalimentación constructiva y específica
+
+Responde ÚNICAMENTE con un JSON válido (sin markdown, sin backticks):
+{{
+    "es_correcta": true/false,
+    "puntaje_parcial": 0.85,
+    "retroalimentacion": "Tu respuesta demuestra comprensión del concepto principal..."
+}}"""
+
+    try:
+        response = client.chat.completions.create(
+            model="gpt-4o-mini",
+            messages=[
+                {
+                    "role": "system",
+                    "content": "Eres un profesor universitario justo y pedagógico que evalúa preguntas de desarrollo. Siempre respondes en formato JSON."
+                },
+                {
+                    "role": "user",
+                    "content": prompt
+                }
+            ],
+            temperature=0.3,  # Baja temperatura para evaluación consistente
+            max_tokens=500
+        )
+
+        contenido_respuesta = response.choices[0].message.content.strip()
+
+        # Limpiar posibles marcadores de código markdown
+        if contenido_respuesta.startswith("```json"):
+            contenido_respuesta = contenido_respuesta[7:]
+        if contenido_respuesta.startswith("```"):
+            contenido_respuesta = contenido_respuesta[3:]
+        if contenido_respuesta.endswith("```"):
+            contenido_respuesta = contenido_respuesta[:-3]
+        contenido_respuesta = contenido_respuesta.strip()
+
+        resultado = json.loads(contenido_respuesta)
+
+        # Validar campos requeridos
+        if "es_correcta" not in resultado or "puntaje_parcial" not in resultado:
+            raise ValueError("Respuesta de IA incompleta")
+
+        # Validar rangos
+        puntaje = float(resultado["puntaje_parcial"])
+        if puntaje < 0.0:
+            puntaje = 0.0
+        elif puntaje > 1.0:
+            puntaje = 1.0
+        resultado["puntaje_parcial"] = puntaje
+
+        # Asegurar retroalimentación
+        if "retroalimentacion" not in resultado:
+            resultado["retroalimentacion"] = "Evaluada automáticamente"
+
+        return resultado
+
+    except Exception as e:
+        # Fallback en caso de error: asignar puntaje conservador
+        return {
+            "es_correcta": False,
+            "puntaje_parcial": 0.0,
+            "retroalimentacion": f"No se pudo evaluar automáticamente. Error: {str(e)}"
+        }
+
+
 def _corregir_evaluacion_estructurada(
     contenido: dict,
     respuestas_correctas: dict,
@@ -29,7 +139,7 @@ def _corregir_evaluacion_estructurada(
     """
     preguntas = contenido.get("preguntas", [])
     total_preguntas = len(preguntas)
-    preguntas_correctas = 0
+    puntaje_obtenido = 0.0  # Cambiado a float para soportar puntajes parciales
     preguntas_respondidas = 0
 
     detalles_correccion = []
@@ -55,94 +165,84 @@ def _corregir_evaluacion_estructurada(
 
                 es_correcta = respuesta_alumno_limpia == respuesta_correcta_limpia
                 if es_correcta:
-                    preguntas_correctas += 1
+                    puntaje_obtenido += 1.0
 
                 detalles_correccion.append({
                     "numero": numero,
                     "tipo": "alternativa",
                     "correcta": es_correcta,
+                    "puntaje_parcial": 1.0 if es_correcta else 0.0,
                     "respuesta_alumno": respuesta_alumno,
                     "respuesta_correcta": respuesta_correcta
                 })
             else:
-                # Para preguntas de desarrollo, marcar como correcta inicialmente
-                # OpenAI evaluará la calidad después
+                # Para preguntas de desarrollo, evaluar con IA
+                evaluacion = _evaluar_pregunta_desarrollo(
+                    pregunta_texto=texto,
+                    respuesta_alumno=respuesta_alumno,
+                    respuesta_correcta=respuesta_correcta
+                )
+
+                # Acumular puntaje parcial
+                puntaje_obtenido += evaluacion["puntaje_parcial"]
+
                 detalles_correccion.append({
                     "numero": numero,
                     "tipo": "desarrollo",
+                    "correcta": evaluacion["es_correcta"],
+                    "puntaje_parcial": evaluacion["puntaje_parcial"],
                     "respuesta_alumno": respuesta_alumno,
-                    "respuesta_correcta": respuesta_correcta
+                    "respuesta_correcta": respuesta_correcta,
+                    "retroalimentacion": evaluacion["retroalimentacion"]
                 })
         else:
             detalles_correccion.append({
                 "numero": numero,
                 "tipo": tipo,
                 "correcta": False,
+                "puntaje_parcial": 0.0,
                 "respuesta_alumno": "",
                 "respuesta_correcta": respuesta_correcta
             })
 
-    # Calcular puntaje preliminar (solo con alternativas)
-    # Para desarrollo, OpenAI ajustará el puntaje
-    puntaje_porcentaje = (preguntas_correctas / total_preguntas * 100) if total_preguntas > 0 else 0
+    # Calcular cuántas preguntas se consideran "correctas" (para estadísticas)
+    preguntas_correctas = sum(1 for detalle in detalles_correccion if detalle.get("correcta", False))
 
-    # Llamar a OpenAI para evaluar preguntas de desarrollo y generar retroalimentación
-    prompt = f"""Eres un profesor universitario experimentado que debe evaluar una evaluación con preguntas de alternativa y desarrollo.
+    # Calcular nota usando el puntaje obtenido
+    nota_calculada = _calcular_nota_chilena(puntaje_obtenido, total_preguntas)
+    puntaje_porcentaje = (puntaje_obtenido / total_preguntas * 100) if total_preguntas > 0 else 0
 
-ANÁLISIS PRELIMINAR:
+    # Llamar a OpenAI para generar retroalimentación general (ya no necesita evaluar)
+    prompt = f"""Eres un profesor universitario experimentado que debe generar retroalimentación detallada sobre una evaluación ya corregida.
+
+ANÁLISIS DE LA EVALUACIÓN:
 - Total de preguntas: {total_preguntas}
 - Preguntas respondidas: {preguntas_respondidas}
-- Preguntas de alternativa correctas (ya evaluadas): {preguntas_correctas}
+- Preguntas correctas: {preguntas_correctas}
+- Puntaje obtenido: {puntaje_obtenido:.2f} / {total_preguntas}
+- Nota final: {nota_calculada}
 
-DETALLES DE LA CORRECCIÓN:
+DETALLES DE CADA PREGUNTA:
 {json.dumps(detalles_correccion, indent=2, ensure_ascii=False)}
 
-INSTRUCCIONES CRÍTICAS:
-1. Las preguntas de tipo "alternativa" ya fueron corregidas automáticamente.
-2. Evalúa las preguntas de tipo "desarrollo" comparando la respuesta del alumno con la respuesta correcta.
-3. Calcula el puntaje OBTENIDO y el puntaje MÁXIMO:
-   - Preguntas de alternativa: correcta = 1 punto, incorrecta = 0 puntos
-   - Preguntas de desarrollo: evalúa la calidad y asigna puntaje proporcional (0 a 1 punto por pregunta)
-   - Puntaje obtenido = suma de puntos obtenidos
-   - Puntaje máximo = total de preguntas (cada pregunta vale 1 punto)
-4. Convierte a nota chilena (1.0-7.0) usando la FÓRMULA EXACTA con exigencia del 55%:
+INSTRUCCIONES:
+1. TODAS las preguntas ya han sido evaluadas automáticamente (alternativas y desarrollo)
+2. Cada pregunta tiene su puntaje asignado (puntaje_parcial)
+3. Tu tarea es ÚNICAMENTE generar retroalimentación pedagógica
+4. NO recalcules puntajes ni notas - usa los valores proporcionados
 
-FÓRMULA DE CÁLCULO DE NOTAS (EXIGENCIA 55%):
-- Puntaje mínimo de aprobación (nota 4.0) = 55% del puntaje máximo
-- Si puntaje_obtenido >= puntaje_mínimo:
-  * Nota = 4.0 + ((puntaje_obtenido - puntaje_mínimo) / (puntaje_máximo - puntaje_mínimo)) × 3.0
-- Si puntaje_obtenido < puntaje_mínimo:
-  * Nota = 1.0 + (puntaje_obtenido / puntaje_mínimo) × 2.9
-
-EJEMPLOS DE CÁLCULO:
-- Si hay 20 preguntas (puntaje máximo = 20):
-  * Puntaje mínimo para 4.0 = 20 × 0.55 = 11 puntos
-  * 20 puntos → 7.0
-  * 11 puntos → 4.0
-  * 5.5 puntos → 2.45
-- Si hay 15 preguntas (puntaje máximo = 15):
-  * Puntaje mínimo para 4.0 = 15 × 0.55 = 8.25 puntos
-  * 15 puntos → 7.0
-  * 8.25 puntos → 4.0
-  * 4 puntos → 2.4
-
-5. Genera retroalimentación detallada con:
-   - Fortalezas observadas
-   - Áreas de mejora
-   - Patrones de errores
-   - Progreso observado
-   - Recomendaciones de estudio
+5. Analiza los detalles de corrección y genera retroalimentación detallada que incluya:
+   - Fortalezas observadas (conceptos que domina)
+   - Áreas de mejora (conceptos que necesita reforzar)
+   - Progreso observado (nivel de comprensión general)
+   - Recomendaciones de estudio específicas
    - Ejercicios recomendados
-   - Retroalimentación general
+   - Retroalimentación general constructiva
+
+6. Para preguntas de desarrollo, considera la retroalimentación específica ya generada
 
 Responde ÚNICAMENTE con un JSON válido (sin markdown, sin backticks) con esta estructura exacta:
 {{
-    "total_preguntas": {total_preguntas},
-    "preguntas_respondidas": {preguntas_respondidas},
-    "preguntas_correctas": <número final de preguntas correctas incluyendo desarrollo>,
-    "puntaje_obtenido": <puntaje numérico obtenido>,
-    "puntaje_maximo": {total_preguntas},
-    "nota": <1.0-7.0 calculada con la fórmula de exigencia 55%>,
     "fortalezas": ["...", "..."],
     "areas_mejora": ["...", "..."],
     "progreso_observado": "...",
@@ -179,51 +279,56 @@ Responde ÚNICAMENTE con un JSON válido (sin markdown, sin backticks) con esta 
             contenido_respuesta = contenido_respuesta[:-3]
         contenido_respuesta = contenido_respuesta.strip()
 
-        resultado = json.loads(contenido_respuesta)
+        retroalimentacion_ia = json.loads(contenido_respuesta)
 
-        # Validar campos requeridos
+        # Validar campos requeridos de retroalimentación
         campos_requeridos = [
-            "nota", "puntaje_obtenido", "puntaje_maximo", "fortalezas", "areas_mejora",
-            "progreso_observado", "recomendaciones_estudio",
-            "ejercicios_recomendados", "retroalimentacion_general"
+            "fortalezas", "areas_mejora", "progreso_observado",
+            "recomendaciones_estudio", "ejercicios_recomendados", "retroalimentacion_general"
         ]
 
         for campo in campos_requeridos:
-            if campo not in resultado:
+            if campo not in retroalimentacion_ia:
                 raise ValueError(f"La respuesta de OpenAI no tiene el campo requerido: {campo}")
 
-        # Recalcular la nota usando nuestra función para asegurar consistencia
-        puntaje_obtenido = float(resultado.get("puntaje_obtenido", 0))
-        puntaje_maximo = float(resultado.get("puntaje_maximo", total_preguntas))
-        nota_calculada = _calcular_nota_chilena(puntaje_obtenido, puntaje_maximo)
-
-        # Usar la nota calculada en lugar de la que retorna OpenAI (para consistencia)
-        resultado["nota"] = nota_calculada
-
-        # Calcular y agregar puntaje_porcentaje para retrocompatibilidad
-        puntaje_porcentaje = (puntaje_obtenido / puntaje_maximo * 100) if puntaje_maximo > 0 else 0
-        resultado["puntaje_porcentaje"] = round(puntaje_porcentaje, 1)
+        # Construir resultado completo con valores ya calculados
+        resultado = {
+            "total_preguntas": total_preguntas,
+            "preguntas_respondidas": preguntas_respondidas,
+            "preguntas_correctas": preguntas_correctas,
+            "puntaje_obtenido": round(puntaje_obtenido, 2),
+            "puntaje_maximo": total_preguntas,
+            "nota": nota_calculada,
+            "puntaje_porcentaje": round(puntaje_porcentaje, 1),
+            "fortalezas": retroalimentacion_ia["fortalezas"],
+            "areas_mejora": retroalimentacion_ia["areas_mejora"],
+            "progreso_observado": retroalimentacion_ia["progreso_observado"],
+            "recomendaciones_estudio": retroalimentacion_ia["recomendaciones_estudio"],
+            "ejercicios_recomendados": retroalimentacion_ia["ejercicios_recomendados"],
+            "retroalimentacion_general": retroalimentacion_ia["retroalimentacion_general"],
+            "detalles_correccion": detalles_correccion  # Incluir detalles con retroalimentación por pregunta
+        }
 
         return resultado
 
-    except Exception:
-        # Si falla OpenAI, usar puntaje preliminar
-        nota = _calcular_nota_chilena(preguntas_correctas, total_preguntas)
-        puntaje_porcentaje = (preguntas_correctas / total_preguntas * 100) if total_preguntas > 0 else 0
+    except Exception as e:
+        # Si falla OpenAI para retroalimentación general, usar valores ya calculados con retroalimentación básica
         return {
             "total_preguntas": total_preguntas,
             "preguntas_respondidas": preguntas_respondidas,
             "preguntas_correctas": preguntas_correctas,
-            "puntaje_obtenido": preguntas_correctas,
+            "puntaje_obtenido": round(puntaje_obtenido, 2),
             "puntaje_maximo": total_preguntas,
             "puntaje_porcentaje": round(puntaje_porcentaje, 1),
-            "nota": nota,
+            "nota": nota_calculada,
             "fortalezas": ["Respondió algunas preguntas correctamente"],
             "areas_mejora": ["Revisar las preguntas incorrectas o sin responder"],
-            "progreso_observado": "Evaluación parcialmente completada",
+            "progreso_observado": "Evaluación completada",
             "recomendaciones_estudio": ["Revisar el material de estudio"],
             "ejercicios_recomendados": ["Practicar con ejercicios similares"],
-            "retroalimentacion_general": f"Tu desempeño fue evaluado preliminarmente. Nota: {nota}"
+            "retroalimentacion_general": f"Tu desempeño fue evaluado. Nota: {nota_calculada}",
+            "detalles_correccion": detalles_correccion,
+            "error_retroalimentacion": str(e)
         }
 
 

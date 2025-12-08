@@ -6,9 +6,21 @@ import Header from "@/components/header"
 import MathRenderer from "@/components/math-renderer"
 import { config } from "@/lib/config"
 
+interface DetalleCorreccion {
+  numero: number
+  tipo: "alternativa" | "desarrollo"
+  correcta: boolean
+  puntaje_parcial: number
+  respuesta_alumno: string
+  respuesta_correcta: string
+  retroalimentacion?: string
+}
+
 interface Reporte {
   nota: number
   puntaje_porcentaje: number
+  puntaje_obtenido?: number
+  puntaje_maximo?: number
   fortalezas: string[]
   areas_mejora: string[]
   patrones_errores: string[]
@@ -16,6 +28,7 @@ interface Reporte {
   recomendaciones_estudio: string[]
   ejercicios_recomendados: string[]
   retroalimentacion_general: string
+  detalles_correccion?: DetalleCorreccion[]
 }
 
 interface ReporteData {
@@ -181,9 +194,20 @@ export default function ReporteEvaluacionPage({
       const preguntasHTML = preguntas.map((pregunta) => {
         const respuestaAlumno = respuestasAlumno[pregunta.numero.toString()] || "Sin respuesta"
         const respuestaCorrecta = pregunta.respuesta_correcta || ""
-        const esCorrecta = pregunta.tipo === "alternativa"
-          ? respuestaAlumno.trim().toUpperCase() === respuestaCorrecta.trim().toUpperCase()
-          : null
+
+        // Buscar detalle de corrección
+        const detalleCorreccion = reporte.detalles_correccion?.find(
+          d => d.numero === pregunta.numero
+        )
+
+        const esCorrecta = detalleCorreccion
+          ? detalleCorreccion.correcta
+          : (pregunta.tipo === "alternativa"
+              ? respuestaAlumno.trim().toUpperCase() === respuestaCorrecta.trim().toUpperCase()
+              : null)
+
+        const puntajeParcial = detalleCorreccion?.puntaje_parcial
+        const retroalimentacionPregunta = detalleCorreccion?.retroalimentacion
 
         const esCaso = pregunta.texto.startsWith("CASO:") || pregunta.texto.startsWith("SITUACIÓN:")
         const etiqueta = esCaso ? pregunta.texto.split(":")[0] : `Pregunta ${pregunta.numero}`
@@ -193,15 +217,22 @@ export default function ReporteEvaluacionPage({
 
         return `
           <div style="margin-bottom: 20px; padding: 15px; border-left: 4px solid ${esCorrecta === true ? '#16a34a' : esCorrecta === false ? '#dc2626' : '#2563eb'}; background-color: ${esCorrecta === true ? '#f0fdf4' : esCorrecta === false ? '#fef2f2' : '#eff6ff'}; border-radius: 8px; page-break-inside: avoid;">
-            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; flex-wrap: wrap; gap: 8px;">
               <span style="background-color: ${esCaso ? '#9333ea' : '#2563eb'}; color: white; padding: 6px 12px; border-radius: 12px; font-size: 12px; font-weight: 600;">
                 ${etiqueta}
               </span>
-              ${esCorrecta !== null ? `
-                <span style="background-color: ${esCorrecta ? '#16a34a' : '#dc2626'}; color: white; padding: 6px 12px; border-radius: 12px; font-size: 12px; font-weight: 600;">
-                  ${esCorrecta ? '✓ Correcta' : '✗ Incorrecta'}
-                </span>
-              ` : ''}
+              <div style="display: flex; gap: 8px; align-items: center;">
+                ${puntajeParcial !== undefined ? `
+                  <span style="background-color: #e0e7ff; color: #4338ca; border: 1px solid #a5b4fc; padding: 6px 12px; border-radius: 12px; font-size: 12px; font-weight: 600;">
+                    ${puntajeParcial.toFixed(2)} / 1.00 puntos
+                  </span>
+                ` : ''}
+                ${esCorrecta !== null ? `
+                  <span style="background-color: ${esCorrecta ? '#16a34a' : '#dc2626'}; color: white; padding: 6px 12px; border-radius: 12px; font-size: 12px; font-weight: 600;">
+                    ${esCorrecta ? '✓ Correcta' : '✗ Incorrecta'}
+                  </span>
+                ` : ''}
+              </div>
             </div>
 
             <p style="margin: 10px 0; font-weight: 500; color: #334155;">${textoPregunta}</p>
@@ -242,6 +273,17 @@ export default function ReporteEvaluacionPage({
                 </p>
               </div>
             </div>
+
+            ${retroalimentacionPregunta && pregunta.tipo === "desarrollo" ? `
+              <div style="margin-top: 15px; padding: 12px; background-color: #eff6ff; border: 1px solid #93c5fd; border-radius: 6px;">
+                <p style="font-size: 10px; font-weight: 600; color: #1e40af; margin: 0 0 8px 0; text-transform: uppercase; display: flex; align-items: center; gap: 4px;">
+                  💡 Retroalimentación:
+                </p>
+                <p style="margin: 0; font-size: 12px; color: #334155; white-space: pre-wrap; line-height: 1.6;">
+                  ${retroalimentacionPregunta}
+                </p>
+              </div>
+            ` : ''}
           </div>
         `
       }).join('')
@@ -362,7 +404,13 @@ export default function ReporteEvaluacionPage({
             <p style="margin: 0; color: #64748b;">Tu nota final</p>
             <div class="nota-valor">${reporteData.nota}</div>
             <div class="nota-label">${getNotaLabel(reporteData.nota)}</div>
-            ${reporte.puntaje_porcentaje > 0 ? `<p style="margin-top: 10px; color: #64748b;">Puntaje: ${reporte.puntaje_porcentaje}%</p>` : ''}
+            ${reporte.puntaje_obtenido !== undefined && reporte.puntaje_maximo !== undefined ? `
+              <p style="margin-top: 10px; color: #64748b;">
+                Puntaje: ${reporte.puntaje_obtenido.toFixed(2)} / ${reporte.puntaje_maximo} (${reporte.puntaje_porcentaje}%)
+              </p>
+            ` : reporte.puntaje_porcentaje > 0 ? `
+              <p style="margin-top: 10px; color: #64748b;">Puntaje: ${reporte.puntaje_porcentaje}%</p>
+            ` : ''}
           </div>
 
           ${comparacionRespuestasHTML}
@@ -493,7 +541,11 @@ export default function ReporteEvaluacionPage({
           <p className={`text-xl font-semibold ${getNotaColor(reporteData.nota)}`}>
             {getNotaLabel(reporteData.nota)}
           </p>
-          {reporte.puntaje_porcentaje > 0 && (
+          {reporte.puntaje_obtenido !== undefined && reporte.puntaje_maximo !== undefined ? (
+            <p className="text-slate-500 mt-2">
+              Puntaje: {reporte.puntaje_obtenido.toFixed(2)} / {reporte.puntaje_maximo} ({reporte.puntaje_porcentaje}%)
+            </p>
+          ) : reporte.puntaje_porcentaje > 0 && (
             <p className="text-slate-500 mt-2">
               Puntaje: {reporte.puntaje_porcentaje}%
             </p>
@@ -518,9 +570,20 @@ export default function ReporteEvaluacionPage({
                 {preguntas.map((pregunta) => {
                   const respuestaAlumno = respuestasAlumno[pregunta.numero.toString()] || ""
                   const respuestaCorrecta = pregunta.respuesta_correcta || ""
-                  const esCorrecta = pregunta.tipo === "alternativa"
-                    ? respuestaAlumno.trim().toUpperCase() === respuestaCorrecta.trim().toUpperCase()
-                    : null // Para desarrollo, no podemos comparar simplemente
+
+                  // Buscar detalle de corrección si existe
+                  const detalleCorreccion = reporte.detalles_correccion?.find(
+                    d => d.numero === pregunta.numero
+                  )
+
+                  const esCorrecta = detalleCorreccion
+                    ? detalleCorreccion.correcta
+                    : (pregunta.tipo === "alternativa"
+                        ? respuestaAlumno.trim().toUpperCase() === respuestaCorrecta.trim().toUpperCase()
+                        : null)
+
+                  const puntajeParcial = detalleCorreccion?.puntaje_parcial
+                  const retroalimentacionPregunta = detalleCorreccion?.retroalimentacion
 
                   const esCaso = pregunta.texto.startsWith("CASO:") || pregunta.texto.startsWith("SITUACIÓN:")
                   const etiqueta = esCaso ? pregunta.texto.split(":")[0] : `Pregunta ${pregunta.numero}`
@@ -534,15 +597,23 @@ export default function ReporteEvaluacionPage({
                       className={`border-l-4 ${esCorrecta === true ? 'border-green-500 bg-green-50' : esCorrecta === false ? 'border-red-500 bg-red-50' : 'border-blue-500 bg-blue-50'} rounded-lg p-5`}
                     >
                       {/* Encabezado de la pregunta */}
-                      <div className="flex items-center justify-between mb-3">
+                      <div className="flex items-center justify-between mb-3 flex-wrap gap-2">
                         <span className={`inline-block ${esCaso ? 'bg-purple-600' : 'bg-blue-600'} text-white px-3 py-1 rounded-full text-sm font-semibold`}>
                           {etiqueta}
                         </span>
-                        {esCorrecta !== null && (
-                          <span className={`inline-flex items-center gap-1 px-3 py-1 rounded-full text-sm font-semibold ${esCorrecta ? 'bg-green-600 text-white' : 'bg-red-600 text-white'}`}>
-                            {esCorrecta ? '✓ Correcta' : '✗ Incorrecta'}
-                          </span>
-                        )}
+                        <div className="flex items-center gap-2">
+                          {/* Mostrar puntaje parcial */}
+                          {puntajeParcial !== undefined && (
+                            <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-sm font-semibold bg-indigo-100 text-indigo-700 border border-indigo-300">
+                              {puntajeParcial.toFixed(2)} / 1.00 puntos
+                            </span>
+                          )}
+                          {esCorrecta !== null && (
+                            <span className={`inline-flex items-center gap-1 px-3 py-1 rounded-full text-sm font-semibold ${esCorrecta ? 'bg-green-600 text-white' : 'bg-red-600 text-white'}`}>
+                              {esCorrecta ? '✓ Correcta' : '✗ Incorrecta'}
+                            </span>
+                          )}
+                        </div>
                       </div>
 
                       {/* Texto de la pregunta */}
@@ -612,6 +683,19 @@ export default function ReporteEvaluacionPage({
                           )}
                         </div>
                       </div>
+
+                      {/* Retroalimentación específica de la pregunta (para desarrollo) */}
+                      {retroalimentacionPregunta && pregunta.tipo === "desarrollo" && (
+                        <div className="mt-4 p-4 rounded-lg bg-blue-50 border border-blue-200">
+                          <p className="text-xs font-semibold text-blue-800 mb-2 uppercase flex items-center gap-2">
+                            <span>💡</span>
+                            Retroalimentación:
+                          </p>
+                          <p className="text-sm text-slate-700 whitespace-pre-wrap">
+                            {retroalimentacionPregunta}
+                          </p>
+                        </div>
+                      )}
                     </div>
                   )
                 })}
