@@ -260,7 +260,7 @@ export default function ReporteEstudiantePage({
                           <span className={`inline-block ${esCaso ? 'bg-purple-600' : 'bg-blue-600'} text-white px-3 py-1 rounded-full text-sm font-semibold`}>
                             {etiqueta}
                           </span>
-                          {detalleCorreccion && (
+                          {detalleCorreccion && detalleCorreccion.puntaje_parcial !== undefined && detalleCorreccion.puntaje_maximo !== undefined && (
                             <span className="inline-flex items-center gap-1 bg-yellow-100 text-yellow-800 px-3 py-1 rounded-full text-sm font-semibold border border-yellow-300">
                               {detalleCorreccion.puntaje_parcial.toFixed(1)} / {detalleCorreccion.puntaje_maximo.toFixed(1)} pts
                             </span>
