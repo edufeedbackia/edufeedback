@@ -8,9 +8,22 @@ import Header from "@/components/header"
 import MathRenderer from "@/components/math-renderer"
 import { config } from "@/lib/config"
 
+interface DetalleCorreccion {
+  numero: number
+  tipo: "alternativa" | "desarrollo"
+  correcta: boolean
+  puntaje_parcial: number
+  puntaje_maximo: number
+  respuesta_alumno: string
+  respuesta_correcta: string
+  retroalimentacion?: string
+}
+
 interface Reporte {
   nota: number
   puntaje_porcentaje: number
+  puntaje_obtenido?: number
+  puntaje_maximo?: number
   fortalezas: string[]
   areas_mejora: string[]
   patrones_errores: string[]
@@ -18,6 +31,7 @@ interface Reporte {
   recomendaciones_estudio: string[]
   ejercicios_recomendados: string[]
   retroalimentacion_general: string
+  detalles_correccion?: DetalleCorreccion[]
 }
 
 interface ReporteData {
@@ -195,6 +209,11 @@ export default function ReporteEstudiantePage({
               Puntaje: {reporte.puntaje_porcentaje}%
             </p>
           )}
+          {reporte.puntaje_obtenido !== undefined && reporte.puntaje_maximo !== undefined && (
+            <p className="text-slate-600 mt-1 text-lg font-semibold">
+              {reporte.puntaje_obtenido.toFixed(1)} / {reporte.puntaje_maximo.toFixed(1)} puntos
+            </p>
+          )}
         </div>
 
         {/* Comparación de Respuestas - PRIMERO */}
@@ -225,6 +244,11 @@ export default function ReporteEstudiantePage({
                     ? pregunta.texto.substring(pregunta.texto.indexOf(":") + 1).trim()
                     : pregunta.texto
 
+                  // Obtener detalles de corrección si están disponibles
+                  const detalleCorreccion = reporteData?.reporte.detalles_correccion?.find(
+                    d => d.numero === pregunta.numero
+                  )
+
                   return (
                     <div
                       key={pregunta.numero}
@@ -232,9 +256,16 @@ export default function ReporteEstudiantePage({
                     >
                       {/* Encabezado de la pregunta */}
                       <div className="flex items-center justify-between mb-3">
-                        <span className={`inline-block ${esCaso ? 'bg-purple-600' : 'bg-blue-600'} text-white px-3 py-1 rounded-full text-sm font-semibold`}>
-                          {etiqueta}
-                        </span>
+                        <div className="flex items-center gap-2">
+                          <span className={`inline-block ${esCaso ? 'bg-purple-600' : 'bg-blue-600'} text-white px-3 py-1 rounded-full text-sm font-semibold`}>
+                            {etiqueta}
+                          </span>
+                          {detalleCorreccion && (
+                            <span className="inline-flex items-center gap-1 bg-yellow-100 text-yellow-800 px-3 py-1 rounded-full text-sm font-semibold border border-yellow-300">
+                              {detalleCorreccion.puntaje_parcial.toFixed(1)} / {detalleCorreccion.puntaje_maximo.toFixed(1)} pts
+                            </span>
+                          )}
+                        </div>
                         {esCorrecta !== null && (
                           <span className={`inline-flex items-center gap-1 px-3 py-1 rounded-full text-sm font-semibold ${esCorrecta ? 'bg-green-600 text-white' : 'bg-red-600 text-white'}`}>
                             {esCorrecta ? '✓ Correcta' : '✗ Incorrecta'}
