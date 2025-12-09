@@ -31,6 +31,7 @@ interface Pregunta {
   tipo: TipoPregunta
   opciones?: string[]
   respuesta_correcta?: string
+  puntaje?: number
 }
 
 export default function AgregarEvaluacionPage() {
@@ -135,6 +136,11 @@ export default function AgregarEvaluacionPage() {
         return true
       }
 
+      // Validar que tenga un puntaje válido
+      if (!p.puntaje || p.puntaje <= 0) {
+        return true
+      }
+
       // Validar según tipo
       if (p.tipo === "alternativa") {
         // Las de alternativa deben tener opciones válidas y respuesta correcta
@@ -148,9 +154,16 @@ export default function AgregarEvaluacionPage() {
 
     if (preguntasIncompletas.length > 0) {
       showToast(
-        `Por favor completa las preguntas ${preguntasIncompletas.map(p => p.numero).join(", ")}. Verifica que tengan texto, opciones (si es alternativa) y respuesta correcta.`,
+        `Por favor completa las preguntas ${preguntasIncompletas.map(p => p.numero).join(", ")}. Verifica que tengan texto, puntaje válido, opciones (si es alternativa) y respuesta correcta.`,
         "warning"
       )
+      return
+    }
+
+    // Validar que el puntaje total sea mayor a 0
+    const puntajeTotal = preguntas.reduce((sum, p) => sum + (p.puntaje ?? 0), 0)
+    if (puntajeTotal <= 0) {
+      showToast("El puntaje total de la evaluación debe ser mayor a 0", "warning")
       return
     }
 
@@ -515,7 +528,12 @@ Genera el JSON ahora:`,
       }
 
       // Todo OK - usar las preguntas estructuradas
-      setPreguntas(evaluacionEstructurada.preguntas)
+      // Agregar puntaje por defecto de 1 a cada pregunta si no viene definido
+      const preguntasConPuntaje = evaluacionEstructurada.preguntas.map((p: Pregunta) => ({
+        ...p,
+        puntaje: p.puntaje ?? 1
+      }))
+      setPreguntas(preguntasConPuntaje)
       setParseExitoso(true)
       setMostrarEdicionManual(false)
 
@@ -620,7 +638,8 @@ Genera el JSON ahora:`,
       texto: "",
       tipo: "alternativa",
       opciones: ["", "", "", ""],
-      respuesta_correcta: ""
+      respuesta_correcta: "",
+      puntaje: 1
     }
     setPreguntas(prev => [...prev, nuevaPregunta])
   }
@@ -631,7 +650,8 @@ Genera el JSON ahora:`,
       numero: nuevoNumero,
       texto: "",
       tipo: "desarrollo",
-      respuesta_correcta: ""
+      respuesta_correcta: "",
+      puntaje: 1
     }
     setPreguntas(prev => [...prev, nuevaPregunta])
   }
@@ -643,6 +663,12 @@ Genera el JSON ahora:`,
   const actualizarTextoPregunta = (numero: number, texto: string) => {
     setPreguntas(prev => prev.map(p =>
       p.numero === numero ? { ...p, texto } : p
+    ))
+  }
+
+  const actualizarPuntajePregunta = (numero: number, puntaje: number) => {
+    setPreguntas(prev => prev.map(p =>
+      p.numero === numero ? { ...p, puntaje } : p
     ))
   }
 
@@ -1002,6 +1028,24 @@ Genera el JSON ahora:`,
                         </div>
                       </div>
 
+                      {/* Campo de puntaje */}
+                      <div className="mb-3 bg-yellow-50 p-3 rounded border border-yellow-200">
+                        <label className="block text-sm font-medium text-yellow-800 mb-2">
+                          Puntaje de la pregunta:
+                        </label>
+                        <div className="flex items-center gap-2">
+                          <Input
+                            type="number"
+                            min="0.1"
+                            step="0.1"
+                            value={pregunta.puntaje ?? 1}
+                            onChange={(e) => actualizarPuntajePregunta(pregunta.numero, parseFloat(e.target.value) || 1)}
+                            className="w-24 text-center font-semibold"
+                          />
+                          <span className="text-sm text-yellow-700">puntos</span>
+                        </div>
+                      </div>
+
                       {/* Opciones para preguntas de alternativa */}
                       {pregunta.tipo === "alternativa" && (
                         <div className="mb-3 bg-white p-3 rounded border border-blue-200">
@@ -1087,6 +1131,9 @@ Genera el JSON ahora:`,
                     <div className="mt-6 p-4 bg-blue-50 border border-blue-200 rounded">
                       <p className="text-sm text-blue-800 mb-2">
                         <strong>✓ {preguntas.length} pregunta{preguntas.length !== 1 ? 's' : ''} configurada{preguntas.length !== 1 ? 's' : ''}</strong>
+                      </p>
+                      <p className="text-sm text-blue-800 mb-2">
+                        <strong>📊 Puntaje total: {preguntas.reduce((sum, p) => sum + (p.puntaje ?? 0), 0).toFixed(1)} puntos</strong>
                       </p>
                       <p className="text-xs text-blue-700">
                         Asegúrate de que todas las preguntas tengan texto, opciones (si son de alternativa) y respuesta correcta antes de habilitar.

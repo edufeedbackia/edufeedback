@@ -139,6 +139,9 @@ def _corregir_evaluacion_estructurada(
     """
     preguntas = contenido.get("preguntas", [])
     total_preguntas = len(preguntas)
+
+    # Calcular puntaje máximo basado en los puntajes asignados a cada pregunta
+    puntaje_maximo = sum(pregunta.get("puntaje", 1.0) for pregunta in preguntas)
     puntaje_obtenido = 0.0  # Cambiado a float para soportar puntajes parciales
     preguntas_respondidas = 0
 
@@ -148,6 +151,7 @@ def _corregir_evaluacion_estructurada(
         numero = pregunta.get("numero")
         tipo = pregunta.get("tipo", "desarrollo")
         texto = pregunta.get("texto", "")
+        puntaje_pregunta = pregunta.get("puntaje", 1.0)  # Puntaje asignado a esta pregunta
 
         # Obtener respuesta del alumno
         respuesta_alumno = respuestas_alumno.get(str(numero), "")
@@ -165,13 +169,14 @@ def _corregir_evaluacion_estructurada(
 
                 es_correcta = respuesta_alumno_limpia == respuesta_correcta_limpia
                 if es_correcta:
-                    puntaje_obtenido += 1.0
+                    puntaje_obtenido += puntaje_pregunta
 
                 detalles_correccion.append({
                     "numero": numero,
                     "tipo": "alternativa",
                     "correcta": es_correcta,
-                    "puntaje_parcial": 1.0 if es_correcta else 0.0,
+                    "puntaje_parcial": puntaje_pregunta if es_correcta else 0.0,
+                    "puntaje_maximo": puntaje_pregunta,
                     "respuesta_alumno": respuesta_alumno,
                     "respuesta_correcta": respuesta_correcta
                 })
@@ -183,14 +188,16 @@ def _corregir_evaluacion_estructurada(
                     respuesta_correcta=respuesta_correcta
                 )
 
-                # Acumular puntaje parcial
-                puntaje_obtenido += evaluacion["puntaje_parcial"]
+                # Acumular puntaje parcial escalado al puntaje de la pregunta
+                puntaje_obtenido_pregunta = evaluacion["puntaje_parcial"] * puntaje_pregunta
+                puntaje_obtenido += puntaje_obtenido_pregunta
 
                 detalles_correccion.append({
                     "numero": numero,
                     "tipo": "desarrollo",
                     "correcta": evaluacion["es_correcta"],
-                    "puntaje_parcial": evaluacion["puntaje_parcial"],
+                    "puntaje_parcial": puntaje_obtenido_pregunta,
+                    "puntaje_maximo": puntaje_pregunta,
                     "respuesta_alumno": respuesta_alumno,
                     "respuesta_correcta": respuesta_correcta,
                     "retroalimentacion": evaluacion["retroalimentacion"]
@@ -201,6 +208,7 @@ def _corregir_evaluacion_estructurada(
                 "tipo": tipo,
                 "correcta": False,
                 "puntaje_parcial": 0.0,
+                "puntaje_maximo": puntaje_pregunta,
                 "respuesta_alumno": "",
                 "respuesta_correcta": respuesta_correcta
             })
@@ -208,9 +216,9 @@ def _corregir_evaluacion_estructurada(
     # Calcular cuántas preguntas se consideran "correctas" (para estadísticas)
     preguntas_correctas = sum(1 for detalle in detalles_correccion if detalle.get("correcta", False))
 
-    # Calcular nota usando el puntaje obtenido
-    nota_calculada = _calcular_nota_chilena(puntaje_obtenido, total_preguntas)
-    puntaje_porcentaje = (puntaje_obtenido / total_preguntas * 100) if total_preguntas > 0 else 0
+    # Calcular nota usando el puntaje obtenido y el puntaje máximo
+    nota_calculada = _calcular_nota_chilena(puntaje_obtenido, puntaje_maximo)
+    puntaje_porcentaje = (puntaje_obtenido / puntaje_maximo * 100) if puntaje_maximo > 0 else 0
 
     # Llamar a OpenAI para generar retroalimentación general (ya no necesita evaluar)
     prompt = f"""Eres un profesor universitario experimentado que debe generar retroalimentación detallada sobre una evaluación ya corregida.
@@ -219,7 +227,7 @@ ANÁLISIS DE LA EVALUACIÓN:
 - Total de preguntas: {total_preguntas}
 - Preguntas respondidas: {preguntas_respondidas}
 - Preguntas correctas: {preguntas_correctas}
-- Puntaje obtenido: {puntaje_obtenido:.2f} / {total_preguntas}
+- Puntaje obtenido: {puntaje_obtenido:.2f} / {puntaje_maximo:.2f}
 - Nota final: {nota_calculada}
 
 DETALLES DE CADA PREGUNTA:
@@ -297,7 +305,7 @@ Responde ÚNICAMENTE con un JSON válido (sin markdown, sin backticks) con esta 
             "preguntas_respondidas": preguntas_respondidas,
             "preguntas_correctas": preguntas_correctas,
             "puntaje_obtenido": round(puntaje_obtenido, 2),
-            "puntaje_maximo": total_preguntas,
+            "puntaje_maximo": round(puntaje_maximo, 2),
             "nota": nota_calculada,
             "puntaje_porcentaje": round(puntaje_porcentaje, 1),
             "fortalezas": retroalimentacion_ia["fortalezas"],
@@ -318,7 +326,7 @@ Responde ÚNICAMENTE con un JSON válido (sin markdown, sin backticks) con esta 
             "preguntas_respondidas": preguntas_respondidas,
             "preguntas_correctas": preguntas_correctas,
             "puntaje_obtenido": round(puntaje_obtenido, 2),
-            "puntaje_maximo": total_preguntas,
+            "puntaje_maximo": round(puntaje_maximo, 2),
             "puntaje_porcentaje": round(puntaje_porcentaje, 1),
             "nota": nota_calculada,
             "fortalezas": ["Respondió algunas preguntas correctamente"],
