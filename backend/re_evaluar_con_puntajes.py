@@ -11,7 +11,7 @@ import json
 # Agregar el directorio src al path
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), 'src'))
 
-from database import get_db
+from config.database import get_db
 from services.openai_service import corregir_evaluacion
 
 

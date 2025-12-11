@@ -8,6 +8,7 @@ import { Header } from "@/components/header"
 import { ArrowLeft, FileSpreadsheet, FileText, Send, Loader2, ArrowRight, RefreshCw } from "lucide-react"
 import { config } from "@/lib/config"
 import { useToast } from "@/components/toast"
+import { useAutoTutorial } from "@/lib/hooks/use-auto-tutorial"
 
 interface Asignatura {
   id: number
@@ -61,6 +62,12 @@ export default function AgregarEvaluacionPage() {
   const [textoEvaluacionReferencia, setTextoEvaluacionReferencia] = useState("")
   const [jsonGenerado, setJsonGenerado] = useState("")
   const chatEndRef = useRef<HTMLDivElement>(null)
+
+  // Activar tutorial automáticamente en la primera visita
+  useAutoTutorial("crear-evaluacion", {
+    enabled: !!asignatura && showConfiguracion,
+    delay: 1500,
+  })
 
   // Cargar datos de la asignatura desde el backend
   useEffect(() => {
@@ -716,6 +723,7 @@ Genera el JSON ahora:`,
               <div>
                 <label className="block text-slate-700 font-medium mb-2">Título de la evaluación:</label>
                 <Input
+                  id="evaluacion-titulo"
                   value={evaluacionNombre}
                   onChange={(e) => setEvaluacionNombre(e.target.value)}
                   className="w-full"
@@ -937,7 +945,7 @@ Genera el JSON ahora:`,
                   )}
 
                   {/* Botones para agregar preguntas manualmente */}
-                  <div className="flex gap-2 mb-4">
+                  <div id="agregar-pregunta-btn" className="flex gap-2 mb-4">
                     <button
                       onClick={agregarPreguntaAlternativa}
                       className="flex-1 bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded text-sm font-medium"
@@ -1029,7 +1037,7 @@ Genera el JSON ahora:`,
                       </div>
 
                       {/* Campo de puntaje */}
-                      <div className="mb-3 bg-yellow-50 p-3 rounded border border-yellow-200">
+                      <div id="puntajes-section" className="mb-3 bg-yellow-50 p-3 rounded border border-yellow-200">
                         <label className="block text-sm font-medium text-yellow-800 mb-2">
                           Puntaje de la pregunta:
                         </label>

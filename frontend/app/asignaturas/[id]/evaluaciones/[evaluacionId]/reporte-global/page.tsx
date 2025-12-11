@@ -6,6 +6,7 @@ import Header from "@/components/header"
 import { Button } from "@/components/ui/button"
 import { ArrowLeft, TrendingUp, TrendingDown, Minus, AlertTriangle } from "lucide-react"
 import { config } from "@/lib/config"
+import { useAutoTutorial } from "@/lib/hooks/use-auto-tutorial"
 
 interface ReporteGlobal {
   evaluacion_id: number
@@ -175,7 +176,7 @@ export default function ReporteGlobalPage({
           )}
 
           {/* Estadísticas principales */}
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
+          <div id="estadisticas-section" className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
             <div className="bg-white rounded-lg shadow-sm p-4 border-l-4 border-blue-500">
               <p className="text-sm text-slate-600">Promedio del Curso</p>
               <p className="text-3xl font-bold text-blue-600">{reporte.promedio_curso.toFixed(1)}</p>

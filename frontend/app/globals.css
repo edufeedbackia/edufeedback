@@ -181,3 +181,109 @@
   border-top: 1px solid currentColor;
   padding: 0 0.25rem;
 }
+
+/* Estilos personalizados para el tutorial (Driver.js) */
+.driver-popover {
+  background-color: white;
+  color: #334155;
+  border-radius: 12px;
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.2);
+  max-width: 400px;
+  padding: 0;
+}
+
+.driver-popover-title {
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: #1e293b;
+  margin-bottom: 8px;
+  padding: 20px 20px 0 20px;
+}
+
+.driver-popover-description {
+  font-size: 0.95rem;
+  line-height: 1.6;
+  color: #475569;
+  padding: 0 20px 20px 20px;
+}
+
+.driver-popover-footer {
+  display: flex;
+  gap: 8px;
+  padding: 16px 20px;
+  border-top: 1px solid #e2e8f0;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.driver-popover-progress-text {
+  font-size: 0.875rem;
+  color: #64748b;
+  font-weight: 500;
+}
+
+.driver-popover-btn {
+  padding: 8px 16px;
+  border-radius: 8px;
+  font-weight: 500;
+  font-size: 0.9rem;
+  cursor: pointer;
+  transition: all 0.2s;
+  border: none;
+}
+
+.driver-popover-close-btn {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  background: transparent;
+  color: #64748b;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.driver-popover-close-btn:hover {
+  background: #f1f5f9;
+  color: #1e293b;
+}
+
+.driver-popover-next-btn {
+  background: #2563eb;
+  color: white;
+}
+
+.driver-popover-next-btn:hover {
+  background: #1d4ed8;
+}
+
+.driver-popover-prev-btn {
+  background: #f1f5f9;
+  color: #475569;
+}
+
+.driver-popover-prev-btn:hover {
+  background: #e2e8f0;
+}
+
+.driver-active-element {
+  border-radius: 8px;
+}
+
+.driver-overlay {
+  animation: fadeIn 0.3s ease-in-out;
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}

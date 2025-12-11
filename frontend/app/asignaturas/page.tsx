@@ -9,6 +9,7 @@ import { Header } from "@/components/header"
 import { X, HelpCircle } from "lucide-react"
 import { config } from "@/lib/config"
 import { useToast } from "@/components/toast"
+import { useAutoTutorial } from "@/lib/hooks/use-auto-tutorial"
 
 interface Asignatura {
   id: number
@@ -29,6 +30,12 @@ export default function AsignaturasPage() {
     carrera: "",
     seccion: "",
     alumnos: "",
+  })
+
+  // Activar tutorial automáticamente en la primera visita
+  useAutoTutorial("asignaturas", {
+    enabled: !isLoading && asignaturas.length > 0,
+    delay: 1500,
   })
 
   // Cargar asignaturas del profesor desde el backend
@@ -152,6 +159,7 @@ export default function AsignaturasPage() {
         <div className="flex justify-between items-center mb-8">
           <h1 className="text-4xl font-bold text-slate-800">Asignaturas</h1>
           <Button
+            id="crear-asignatura-btn"
             onClick={() => setShowModal(true)}
             className="bg-slate-600 hover:bg-slate-700 text-white px-6 py-3 rounded-lg font-medium"
           >
@@ -169,7 +177,7 @@ export default function AsignaturasPage() {
             <p className="text-slate-600 text-lg">No tienes asignaturas asignadas</p>
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+          <div id="asignaturas-grid" className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
             {asignaturas.map((asignatura) => (
               <div
                 key={asignatura.id}

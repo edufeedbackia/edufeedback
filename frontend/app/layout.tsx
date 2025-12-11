@@ -3,6 +3,8 @@ import { GeistSans } from 'geist/font/sans'
 import { GeistMono } from 'geist/font/mono'
 import { Analytics } from '@vercel/analytics/next'
 import { ToastProvider } from '@/components/toast'
+import { TutorialProvider } from '@/components/tutorial-provider'
+import { TutorialButton } from '@/components/tutorial-button'
 import './globals.css'
 
 export const metadata: Metadata = {
@@ -19,9 +21,12 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body className={`font-sans ${GeistSans.variable} ${GeistMono.variable}`}>
-        <ToastProvider>
-          {children}
-        </ToastProvider>
+        <TutorialProvider>
+          <ToastProvider>
+            {children}
+          </ToastProvider>
+          <TutorialButton />
+        </TutorialProvider>
         <Analytics />
       </body>
     </html>

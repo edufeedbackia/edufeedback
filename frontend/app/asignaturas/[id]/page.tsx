@@ -8,6 +8,7 @@ import { useToast } from "@/components/toast"
 import { config } from "@/lib/config"
 import { GestionEstudiantes } from "@/components/gestion-estudiantes"
 import { useConfirmDialog } from "@/components/confirm-dialog"
+import { useAutoTutorial } from "@/lib/hooks/use-auto-tutorial"
 
 interface Asignatura {
   id: number
@@ -39,6 +40,12 @@ export default function AsignaturaDetailPage() {
   const [isDeleting, setIsDeleting] = useState(false)
   const [activeTab, setActiveTab] = useState<"evaluaciones" | "estudiantes">("evaluaciones")
   const [showContentModal, setShowContentModal] = useState(false)
+
+  // Activar tutorial automáticamente en la primera visita
+  useAutoTutorial("asignatura-detalle", {
+    enabled: !isLoading && !!asignatura,
+    delay: 1500,
+  })
 
   useEffect(() => {
     const fetchData = async () => {
@@ -178,6 +185,7 @@ export default function AsignaturaDetailPage() {
               Subir Contenido
             </Button>
             <Button
+              id="agregar-evaluacion-btn"
               onClick={handleAgregarEvaluacion}
               className="bg-slate-600 hover:bg-slate-700 text-white px-6 py-3 rounded-lg font-medium"
             >
@@ -275,7 +283,9 @@ export default function AsignaturaDetailPage() {
           )
         ) : (
           /* Gestión de Estudiantes */
-          <GestionEstudiantes asignaturaId={asignaturaId} asignaturaNombre={asignatura.nombre} />
+          <div id="gestion-estudiantes">
+            <GestionEstudiantes asignaturaId={asignaturaId} asignaturaNombre={asignatura.nombre} />
+          </div>
         )}
       </main>
 

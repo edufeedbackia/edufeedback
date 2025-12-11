@@ -8,6 +8,7 @@ import MathRenderer from "@/components/math-renderer"
 import { config } from "@/lib/config"
 import { useConfirmDialog } from "@/components/confirm-dialog"
 import { useToast } from "@/components/toast"
+import { useAutoTutorial } from "@/lib/hooks/use-auto-tutorial"
 
 interface Alumno {
   id: number
@@ -53,6 +54,12 @@ export default function EvaluacionDetailPage() {
   const [editedAnswers, setEditedAnswers] = useState("")
   const [isSaving, setIsSaving] = useState(false)
   const [isDeleting, setIsDeleting] = useState(false)
+
+  // Activar tutorial automáticamente en la primera visita
+  useAutoTutorial("reportes", {
+    enabled: !loading && alumnos.length > 0,
+    delay: 1500,
+  })
 
   useEffect(() => {
     const fetchData = async () => {
@@ -554,10 +561,11 @@ export default function EvaluacionDetailPage() {
                   </div>
 
                   {/* Lista de alumnos */}
-                  {alumnos.map((alumno) => {
-                    const notaDisplay = getNotaDisplay(alumno)
-                    return (
-                      <div key={alumno.id} className="px-6 py-4 hover:bg-gray-50">
+                  <div id="lista-estudiantes">
+                    {alumnos.map((alumno) => {
+                      const notaDisplay = getNotaDisplay(alumno)
+                      return (
+                        <div key={alumno.id} className="px-6 py-4 hover:bg-gray-50">
                         <div className="grid grid-cols-3 gap-4 items-center">
                           <div className="text-slate-700">{alumno.nombre}</div>
                           <div className={`text-center font-medium ${notaDisplay.color}`}>
@@ -576,8 +584,9 @@ export default function EvaluacionDetailPage() {
                           </div>
                         </div>
                       </div>
-                    )
-                  })}
+                      )
+                    })}
+                  </div>
                 </>
               )}
             </div>
