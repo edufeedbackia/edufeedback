@@ -18,7 +18,7 @@ def crear_usuario(usuario: UsuarioCreate):
         try:
             cursor.execute(
                 "INSERT INTO usuario (email, password_hash, rol) VALUES (%s, %s, %s) RETURNING id",
-                (usuario.email, hash_password(usuario.password), usuario.rol)
+                (usuario.email.lower(), hash_password(usuario.password), usuario.rol)
             )
             usuario_id = cursor.fetchone()['id']
             cursor.execute("SELECT * FROM usuario WHERE id = %s", (usuario_id,))

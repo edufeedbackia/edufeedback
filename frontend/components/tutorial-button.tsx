@@ -1,7 +1,7 @@
 "use client"
 
 import React, { useState, useEffect } from "react"
-import { HelpCircle, X, BookOpen, GraduationCap, ClipboardList, BarChart, RotateCcw } from "lucide-react"
+import { HelpCircle, X, BookOpen, GraduationCap, ClipboardList, BarChart, RotateCcw, Home, FileText, Bell } from "lucide-react"
 import { useTutorial } from "./tutorial-provider"
 import { TourType } from "@/lib/tutorial-config"
 import { resetTutorials } from "@/lib/hooks/use-auto-tutorial"
@@ -12,45 +12,67 @@ interface TutorialOption {
   label: string
   description: string
   icon: React.ReactNode
+  role: "profesor" | "alumno" | "both"
 }
 
 const tutorialOptions: TutorialOption[] = [
+  {
+    type: "alumno-dashboard",
+    label: "Dashboard del Alumno",
+    description: "Conoce tu espacio personal y cómo navegar por tus asignaturas",
+    icon: <Home className="w-5 h-5" />,
+    role: "alumno",
+  },
+  {
+    type: "tomar-evaluacion",
+    label: "Realizar Evaluaciones",
+    description: "Aprende cómo responder evaluaciones en la plataforma",
+    icon: <FileText className="w-5 h-5" />,
+    role: "alumno",
+  },
   {
     type: "asignaturas",
     label: "Gestión de Asignaturas",
     description: "Aprende a crear y gestionar tus asignaturas",
     icon: <BookOpen className="w-5 h-5" />,
+    role: "profesor",
   },
   {
     type: "asignatura-detalle",
     label: "Detalle de Asignatura",
     description: "Explora las opciones de una asignatura",
     icon: <GraduationCap className="w-5 h-5" />,
+    role: "profesor",
   },
   {
     type: "crear-evaluacion",
     label: "Crear Evaluaciones",
     description: "Guía para crear evaluaciones con IA",
     icon: <ClipboardList className="w-5 h-5" />,
+    role: "profesor",
   },
   {
     type: "reportes",
     label: "Ver Reportes",
     description: "Analiza el desempeño de tus estudiantes",
     icon: <BarChart className="w-5 h-5" />,
+    role: "profesor",
   },
 ]
 
 export function TutorialButton() {
   const [isOpen, setIsOpen] = useState(false)
   const [shouldShow, setShouldShow] = useState(false)
+  const [userRole, setUserRole] = useState<"profesor" | "alumno" | null>(null)
   const { startTour } = useTutorial()
 
   useEffect(() => {
     // Mostrar el botón solo si el usuario está logueado
     const checkAuth = () => {
       const userEmail = localStorage.getItem("userEmail")
+      const role = localStorage.getItem("userRole") as "profesor" | "alumno" | null
       setShouldShow(!!userEmail)
+      setUserRole(role)
     }
 
     checkAuth()
@@ -61,6 +83,11 @@ export function TutorialButton() {
 
   // No mostrar si no está autenticado
   if (!shouldShow) return null
+
+  // Filtrar opciones según el rol del usuario
+  const filteredOptions = tutorialOptions.filter(
+    (option) => option.role === "both" || option.role === userRole
+  )
 
   const handleStartTour = (tourType: TourType) => {
     setIsOpen(false)
@@ -117,7 +144,7 @@ export function TutorialButton() {
             {/* Contenido */}
             <div className="p-6">
               <div className="space-y-3">
-                {tutorialOptions.map((option) => (
+                {filteredOptions.map((option) => (
                   <button
                     key={option.type}
                     onClick={() => handleStartTour(option.type)}

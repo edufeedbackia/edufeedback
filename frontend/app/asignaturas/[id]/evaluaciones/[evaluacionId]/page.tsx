@@ -54,6 +54,11 @@ export default function EvaluacionDetailPage() {
   const [editedAnswers, setEditedAnswers] = useState("")
   const [isSaving, setIsSaving] = useState(false)
   const [isDeleting, setIsDeleting] = useState(false)
+  const [isEditingInfo, setIsEditingInfo] = useState(false)
+  const [editedNombre, setEditedNombre] = useState("")
+  const [editedFecha, setEditedFecha] = useState("")
+  const [editedHoraInicio, setEditedHoraInicio] = useState("")
+  const [editedHoraTermino, setEditedHoraTermino] = useState("")
 
   // Activar tutorial automáticamente en la primera visita
   useAutoTutorial("reportes", {
@@ -77,6 +82,12 @@ export default function EvaluacionDetailPage() {
           const evaluacionData = await evaluacionRes.json()
           setEvaluacion(evaluacionData)
           setEditedAnswers(evaluacionData.respuestas_correctas || "")
+          // Inicializar campos editables
+          setEditedNombre(evaluacionData.nombre || "")
+          setEditedFecha(evaluacionData.fecha || "")
+          // Convertir HH:MM:SS a HH:MM para inputs de tipo time
+          setEditedHoraInicio(evaluacionData.hora ? evaluacionData.hora.substring(0, 5) : "")
+          setEditedHoraTermino(evaluacionData.hora_termino ? evaluacionData.hora_termino.substring(0, 5) : "")
         }
 
         // Obtener alumnos con su estado en la evaluación
@@ -235,6 +246,77 @@ export default function EvaluacionDetailPage() {
       showToast("Error al eliminar la evaluación. Por favor, intenta nuevamente.", "error")
     } finally {
       setIsDeleting(false)
+    }
+  }
+
+  const handleEditarInfo = () => {
+    setIsEditingInfo(true)
+  }
+
+  const handleCancelarEdicionInfo = () => {
+    // Restaurar valores originales
+    if (evaluacion) {
+      setEditedNombre(evaluacion.nombre)
+      setEditedFecha(evaluacion.fecha)
+      // Convertir HH:MM:SS a HH:MM
+      setEditedHoraInicio(evaluacion.hora ? evaluacion.hora.substring(0, 5) : "")
+      setEditedHoraTermino(evaluacion.hora_termino ? evaluacion.hora_termino.substring(0, 5) : "")
+    }
+    setIsEditingInfo(false)
+  }
+
+  const handleGuardarInfo = async () => {
+    if (!editedNombre.trim()) {
+      showToast("El nombre de la evaluación no puede estar vacío", "warning")
+      return
+    }
+
+    if (!editedFecha || !editedHoraInicio || !editedHoraTermino) {
+      showToast("Todos los campos de fecha y hora son obligatorios", "warning")
+      return
+    }
+
+    setIsSaving(true)
+
+    try {
+      // Convertir HH:MM a HH:MM:SS para el backend
+      const horaInicioConSegundos = editedHoraInicio.includes(':') && editedHoraInicio.split(':').length === 2
+        ? `${editedHoraInicio}:00`
+        : editedHoraInicio
+      const horaTerminoConSegundos = editedHoraTermino.includes(':') && editedHoraTermino.split(':').length === 2
+        ? `${editedHoraTermino}:00`
+        : editedHoraTermino
+
+      const response = await fetch(`${config.apiUrl}/evaluaciones/${evaluacionId}`, {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          nombre: editedNombre,
+          fecha: editedFecha,
+          hora: horaInicioConSegundos,
+          hora_termino: horaTerminoConSegundos,
+          asignatura_id: asignaturaId,
+        }),
+      })
+
+      if (!response.ok) {
+        const errorData = await response.json()
+        throw new Error(errorData.detail || "Error al actualizar evaluación")
+      }
+
+      const updatedEvaluacion = await response.json()
+
+      // Actualizar el estado local
+      setEvaluacion(updatedEvaluacion)
+      setIsEditingInfo(false)
+      showToast("¡Evaluación actualizada exitosamente!", "success")
+    } catch (error) {
+      console.error("Error al guardar información:", error)
+      showToast(`Error: ${error instanceof Error ? error.message : "No se pudo actualizar la evaluación"}`, "error")
+    } finally {
+      setIsSaving(false)
     }
   }
 
@@ -453,46 +535,100 @@ export default function EvaluacionDetailPage() {
             </h1>
           </div>
 
-          <div className="grid grid-cols-3 gap-4 mb-6">
-            <div>
-              <label className="block text-sm font-medium text-slate-700 mb-2">Título de la evaluación:</label>
-              <input
-                type="text"
-                value={evaluacion.nombre}
-                className="w-full px-3 py-2 border border-blue-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-                readOnly
-              />
+          <div className="bg-white p-6 rounded-lg shadow-sm mb-6">
+            <div className="flex justify-between items-center mb-4">
+              <h2 className="text-lg font-semibold text-slate-700">Información de la Evaluación</h2>
+              {!isEditingInfo ? (
+                <Button
+                  onClick={handleEditarInfo}
+                  className="bg-purple-600 hover:bg-purple-700 text-white"
+                >
+                  ✏️ Editar Fecha/Hora
+                </Button>
+              ) : (
+                <div className="flex gap-2">
+                  <Button
+                    onClick={handleCancelarEdicionInfo}
+                    variant="outline"
+                    className="border-gray-300"
+                    disabled={isSaving}
+                  >
+                    Cancelar
+                  </Button>
+                  <Button
+                    onClick={handleGuardarInfo}
+                    className="bg-green-600 hover:bg-green-700 text-white"
+                    disabled={isSaving}
+                  >
+                    {isSaving ? "Guardando..." : "💾 Guardar Cambios"}
+                  </Button>
+                </div>
+              )}
             </div>
-            <div>
-              <label className="block text-sm font-medium text-slate-700 mb-2">Fecha de la evaluación:</label>
-              <input
-                type="text"
-                value={evaluacion.fecha}
-                className="w-full px-3 py-2 border border-blue-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-                readOnly
-              />
-            </div>
-            <div className="grid grid-cols-2 gap-4">
+
+            <div className="grid grid-cols-3 gap-4">
               <div>
-                <label className="block text-sm font-medium text-slate-700 mb-2">Hora de inicio:</label>
+                <label className="block text-sm font-medium text-slate-700 mb-2">Título de la evaluación:</label>
                 <input
                   type="text"
-                  value={evaluacion.hora}
-                  className="w-full px-3 py-2 border border-blue-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  readOnly
+                  value={isEditingInfo ? editedNombre : evaluacion.nombre}
+                  onChange={(e) => setEditedNombre(e.target.value)}
+                  className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 ${
+                    isEditingInfo
+                      ? 'border-purple-300 focus:ring-purple-500 bg-white'
+                      : 'border-blue-300 focus:ring-blue-500 bg-gray-50'
+                  }`}
+                  readOnly={!isEditingInfo}
+                  disabled={isSaving}
                 />
               </div>
-              {evaluacion.hora_termino && (
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-2">Fecha de la evaluación:</label>
+                <input
+                  type="date"
+                  value={isEditingInfo ? editedFecha : evaluacion.fecha}
+                  onChange={(e) => setEditedFecha(e.target.value)}
+                  className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 ${
+                    isEditingInfo
+                      ? 'border-purple-300 focus:ring-purple-500 bg-white'
+                      : 'border-blue-300 focus:ring-blue-500 bg-gray-50'
+                  }`}
+                  readOnly={!isEditingInfo}
+                  disabled={isSaving}
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-2">Hora de inicio:</label>
+                  <input
+                    type="time"
+                    value={isEditingInfo ? editedHoraInicio : (evaluacion.hora ? evaluacion.hora.substring(0, 5) : "")}
+                    onChange={(e) => setEditedHoraInicio(e.target.value)}
+                    className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 ${
+                      isEditingInfo
+                        ? 'border-purple-300 focus:ring-purple-500 bg-white'
+                        : 'border-blue-300 focus:ring-blue-500 bg-gray-50'
+                    }`}
+                    readOnly={!isEditingInfo}
+                    disabled={isSaving}
+                  />
+                </div>
                 <div>
                   <label className="block text-sm font-medium text-slate-700 mb-2">Hora de término:</label>
                   <input
-                    type="text"
-                    value={evaluacion.hora_termino}
-                    className="w-full px-3 py-2 border border-blue-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-                    readOnly
+                    type="time"
+                    value={isEditingInfo ? editedHoraTermino : (evaluacion.hora_termino ? evaluacion.hora_termino.substring(0, 5) : "")}
+                    onChange={(e) => setEditedHoraTermino(e.target.value)}
+                    className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 ${
+                      isEditingInfo
+                        ? 'border-purple-300 focus:ring-purple-500 bg-white'
+                        : 'border-blue-300 focus:ring-blue-500 bg-gray-50'
+                    }`}
+                    readOnly={!isEditingInfo}
+                    disabled={isSaving}
                   />
                 </div>
-              )}
+              </div>
             </div>
           </div>
 

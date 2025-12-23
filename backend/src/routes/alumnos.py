@@ -13,7 +13,7 @@ def crear_alumno(alumno: AlumnoCreate):
         try:
             cursor.execute(
                 "INSERT INTO alumno (usuario_id, nombre, correo) VALUES (%s, %s, %s) RETURNING id",
-                (alumno.usuario_id, alumno.nombre, alumno.correo)
+                (alumno.usuario_id, alumno.nombre, alumno.correo.lower())
             )
             alumno_id = cursor.fetchone()['id']
             cursor.execute("SELECT * FROM alumno WHERE id = %s", (alumno_id,))
@@ -36,7 +36,7 @@ def obtener_alumno_por_correo(correo: str):
     """Obtener un alumno por correo."""
     with get_db() as conn:
         cursor = conn.cursor()
-        cursor.execute("SELECT * FROM alumno WHERE correo = %s", (correo,))
+        cursor.execute("SELECT * FROM alumno WHERE correo = %s", (correo.lower(),))
         row = cursor.fetchone()
         if not row:
             raise HTTPException(status_code=404, detail="Alumno no encontrado")
@@ -60,7 +60,7 @@ def actualizar_alumno(alumno_id: int, alumno: AlumnoCreate):
         cursor = conn.cursor()
         cursor.execute(
             "UPDATE alumno SET nombre = %s, correo = %s, usuario_id = %s WHERE id = %s",
-            (alumno.nombre, alumno.correo, alumno.usuario_id, alumno_id)
+            (alumno.nombre, alumno.correo.lower(), alumno.usuario_id, alumno_id)
         )
         if cursor.rowcount == 0:
             raise HTTPException(status_code=404, detail="Alumno no encontrado")

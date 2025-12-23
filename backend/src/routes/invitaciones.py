@@ -43,6 +43,9 @@ def enviar_invitaciones(invitacion: InvitacionCreate, profesor_email: str):
             correos_invalidos = []
 
             for correo in correos_raw:
+                # Normalizar a minúsculas
+                correo = correo.lower()
+
                 # Validar formato
                 if not re.match(email_regex, correo):
                     correos_invalidos.append(f"{correo} (formato inválido)")

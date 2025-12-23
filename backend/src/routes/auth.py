@@ -26,10 +26,10 @@ def login(credentials: LoginRequest):
     with get_db() as conn:
         cursor = conn.cursor()
 
-        # Buscar usuario por email
+        # Buscar usuario por email (normalizado a minúsculas)
         cursor.execute(
             "SELECT id, email, password_hash, rol FROM usuario WHERE email = %s",
-            (credentials.email,)
+            (credentials.email.lower(),)
         )
         user = cursor.fetchone()
 
@@ -99,7 +99,7 @@ def registro_con_token(registro: RegistroConTokenRequest):
             if invitacion['fecha_expiracion'] < datetime.utcnow():
                 raise HTTPException(status_code=400, detail="Esta invitación ha expirado")
 
-            correo = invitacion['correo']
+            correo = invitacion['correo'].lower()
             asignatura_id = invitacion['asignatura_id']
             invitacion_id = invitacion['id']
 

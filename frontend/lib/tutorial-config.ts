@@ -10,26 +10,38 @@ export type DriveStep = {
 }
 
 // Tipos de tours disponibles
-export type TourType = "login" | "asignaturas" | "asignatura-detalle" | "evaluaciones" | "crear-evaluacion" | "tomar-evaluacion" | "reportes"
+export type TourType = "asignaturas" | "alumno-dashboard" | "asignatura-detalle" | "evaluaciones" | "crear-evaluacion" | "tomar-evaluacion" | "reportes"
 
 // Configuración de tours para cada página
 export const tours: Record<TourType, DriveStep[]> = {
-  login: [
+  "alumno-dashboard": [
     {
-      element: "#email",
       popover: {
-        title: "Correo electrónico",
-        description: "Ingresa tu correo institucional para acceder a la plataforma.",
-        side: "bottom",
+        title: "¡Bienvenido a tu Dashboard!",
+        description: "Este es tu espacio personal donde puedes ver tus asignaturas, evaluaciones pendientes y notificaciones. Vamos a hacer un recorrido rápido.",
+      },
+    },
+    {
+      popover: {
+        title: "Tus Asignaturas",
+        description: "En el panel principal verás todas las asignaturas en las que estás inscrito. Haz clic en cualquiera para ver sus evaluaciones y contenidos.",
+        side: "top",
         align: "start",
       },
     },
     {
-      element: "#password",
       popover: {
-        title: "Contraseña",
-        description: "Ingresa tu contraseña. Asegúrate de mantenerla segura.",
-        side: "bottom",
+        title: "Próximas Evaluaciones",
+        description: "Aquí aparecen tus evaluaciones pendientes con el tiempo restante para realizarlas. Mantente atento a las fechas límite.",
+        side: "left",
+        align: "start",
+      },
+    },
+    {
+      popover: {
+        title: "Notificaciones",
+        description: "Recibirás notificaciones cuando tus evaluaciones sean corregidas. Haz clic en ellas para ver tus resultados y retroalimentación.",
+        side: "left",
         align: "start",
       },
     },

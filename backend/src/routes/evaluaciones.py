@@ -26,12 +26,18 @@ def obtener_hora_servidor():
         "timezone": "America/Santiago"
     }
 
-def validar_fecha_hora_evaluacion(fecha_str: str, hora_inicio_str: str, hora_termino_str: str):
+def validar_fecha_hora_evaluacion(fecha_str: str, hora_inicio_str: str, hora_termino_str: str, validar_fecha_futura: bool = True):
     """
     Valida que:
-    1. La fecha sea mayor o igual a la fecha actual (en hora de Chile)
-    2. La fecha y hora de inicio sean mayores al momento actual (en hora de Chile)
-    3. La hora de término sea mayor a la hora de inicio
+    1. La fecha sea mayor o igual a la fecha actual (en hora de Chile) - solo si validar_fecha_futura=True
+    2. La fecha y hora de inicio sean mayores al momento actual (en hora de Chile) - solo si validar_fecha_futura=True
+    3. La hora de término sea mayor a la hora de inicio - siempre se valida
+
+    Args:
+        fecha_str: Fecha en formato YYYY-MM-DD
+        hora_inicio_str: Hora de inicio en formato HH:MM:SS
+        hora_termino_str: Hora de término en formato HH:MM:SS
+        validar_fecha_futura: Si es True, valida que la fecha/hora sean futuras. Si es False, solo valida formato.
     """
     try:
         # Parsear fecha y horas
@@ -39,28 +45,30 @@ def validar_fecha_hora_evaluacion(fecha_str: str, hora_inicio_str: str, hora_ter
         hora_inicio = datetime.strptime(hora_inicio_str, "%H:%M:%S").time()
         hora_termino = datetime.strptime(hora_termino_str, "%H:%M:%S").time()
 
-        # Obtener momento actual en hora de Chile
-        ahora_chile = get_chile_time()
-        fecha_actual = ahora_chile.date()
+        # Solo validar fecha futura si se solicita
+        if validar_fecha_futura:
+            # Obtener momento actual en hora de Chile
+            ahora_chile = get_chile_time()
+            fecha_actual = ahora_chile.date()
 
-        # Validar que la fecha no sea anterior a hoy
-        if fecha_eval < fecha_actual:
-            raise HTTPException(
-                status_code=400,
-                detail="La fecha de la evaluación debe ser igual o posterior a la fecha actual"
-            )
+            # Validar que la fecha no sea anterior a hoy
+            if fecha_eval < fecha_actual:
+                raise HTTPException(
+                    status_code=400,
+                    detail="La fecha de la evaluación debe ser igual o posterior a la fecha actual"
+                )
 
-        # Combinar fecha y hora para comparar el momento exacto
-        # Crear datetime en zona horaria de Chile
-        momento_inicio = datetime.combine(fecha_eval, hora_inicio)
-        momento_inicio = momento_inicio.replace(tzinfo=CHILE_TZ)
+            # Combinar fecha y hora para comparar el momento exacto
+            # Crear datetime en zona horaria de Chile
+            momento_inicio = datetime.combine(fecha_eval, hora_inicio)
+            momento_inicio = momento_inicio.replace(tzinfo=CHILE_TZ)
 
-        # Validar que el momento de inicio sea futuro (sin margen adicional)
-        if momento_inicio <= ahora_chile:
-            raise HTTPException(
-                status_code=400,
-                detail=f"La fecha y hora de inicio deben ser posteriores al momento actual (Hora de Chile: {ahora_chile.strftime('%Y-%m-%d %H:%M:%S')})"
-            )
+            # Validar que el momento de inicio sea futuro (sin margen adicional)
+            if momento_inicio <= ahora_chile:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"La fecha y hora de inicio deben ser posteriores al momento actual (Hora de Chile: {ahora_chile.strftime('%Y-%m-%d %H:%M:%S')})"
+                )
 
         # Validar que la hora de término sea posterior a la hora de inicio
         if hora_termino <= hora_inicio:
@@ -185,9 +193,9 @@ def actualizar_respuestas_correctas(evaluacion_id: int, respuestas: dict):
 
 @router.put("/{evaluacion_id}", response_model=EvaluacionResponse)
 def actualizar_evaluacion(evaluacion_id: int, evaluacion: EvaluacionCreate):
-    """Actualizar una evaluación."""
-    # Validar fecha y horas
-    validar_fecha_hora_evaluacion(evaluacion.fecha, evaluacion.hora, evaluacion.hora_termino)
+    """Actualizar una evaluación (permite modificar fecha y hora incluso si ya pasó)."""
+    # Validar solo formato y que hora_termino > hora_inicio, sin validar que sea futura
+    validar_fecha_hora_evaluacion(evaluacion.fecha, evaluacion.hora, evaluacion.hora_termino, validar_fecha_futura=False)
 
     with get_db() as conn:
         cursor = conn.cursor()

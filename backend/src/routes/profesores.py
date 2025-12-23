@@ -13,7 +13,7 @@ def crear_profesor(profesor: ProfesorCreate):
         try:
             cursor.execute(
                 "INSERT INTO profesor (usuario_id, nombre, correo) VALUES (%s, %s, %s) RETURNING id",
-                (profesor.usuario_id, profesor.nombre, profesor.correo)
+                (profesor.usuario_id, profesor.nombre, profesor.correo.lower())
             )
             profesor_id = cursor.fetchone()['id']
             cursor.execute("SELECT * FROM profesor WHERE id = %s", (profesor_id,))
@@ -49,7 +49,7 @@ def actualizar_profesor(profesor_id: int, profesor: ProfesorCreate):
         cursor = conn.cursor()
         cursor.execute(
             "UPDATE profesor SET nombre = %s, correo = %s, usuario_id = %s WHERE id = %s",
-            (profesor.nombre, profesor.correo, profesor.usuario_id, profesor_id)
+            (profesor.nombre, profesor.correo.lower(), profesor.usuario_id, profesor_id)
         )
         if cursor.rowcount == 0:
             raise HTTPException(status_code=404, detail="Profesor no encontrado")
@@ -84,8 +84,8 @@ def obtener_asignaturas_por_email(email: str):
     """Obtener las asignaturas de un profesor por su email."""
     with get_db() as conn:
         cursor = conn.cursor()
-        # Primero buscar el profesor por email
-        cursor.execute("SELECT id FROM profesor WHERE correo = %s", (email,))
+        # Primero buscar el profesor por email (normalizado a minúsculas)
+        cursor.execute("SELECT id FROM profesor WHERE correo = %s", (email.lower(),))
         profesor = cursor.fetchone()
 
         if not profesor:

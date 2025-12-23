@@ -40,8 +40,8 @@ def crear_asignatura_completa(asignatura: AsignaturaCreateComplete, profesor_ema
         cursor = conn.cursor()
 
         try:
-            # 1. Obtener ID del profesor por su email
-            cursor.execute("SELECT id, nombre FROM profesor WHERE correo = %s", (profesor_email,))
+            # 1. Obtener ID del profesor por su email (normalizado a minúsculas)
+            cursor.execute("SELECT id, nombre FROM profesor WHERE correo = %s", (profesor_email.lower(),))
             profesor = cursor.fetchone()
 
             if not profesor:
@@ -76,6 +76,9 @@ def crear_asignatura_completa(asignatura: AsignaturaCreateComplete, profesor_ema
                 email_regex = r'^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$'
 
                 for correo in correos_raw:
+                    # Normalizar a minúsculas
+                    correo = correo.lower()
+
                     if not re.match(email_regex, correo):
                         correos_invalidos.append(f"{correo} (formato inválido)")
                         continue

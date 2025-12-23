@@ -4,6 +4,7 @@ import { useEffect, useState } from "react"
 import { Header } from "@/components/header"
 import { Card, CardContent } from "@/components/ui/card"
 import { config } from "@/lib/config"
+import { useAutoTutorial } from "@/lib/hooks/use-auto-tutorial"
 
 interface Asignatura {
   id: number
@@ -40,6 +41,12 @@ export default function AlumnoPage() {
   const [evaluacionesPendientes, setEvaluacionesPendientes] = useState<EvaluacionPendiente[]>([])
   const [notificaciones, setNotificaciones] = useState<NotificacionReporte[]>([])
   const [loading, setLoading] = useState(true)
+
+  // Activar tutorial automáticamente en la primera visita
+  useAutoTutorial("alumno-dashboard", {
+    enabled: !loading,
+    delay: 1500,
+  })
 
   useEffect(() => {
     const fetchData = async () => {
