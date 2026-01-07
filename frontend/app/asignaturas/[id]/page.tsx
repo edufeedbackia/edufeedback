@@ -25,6 +25,7 @@ interface Evaluacion {
   fecha: string
   hora: string
   asignatura_id: number
+  visible: boolean
 }
 
 export default function AsignaturaDetailPage() {
@@ -154,6 +155,56 @@ export default function AsignaturaDetailPage() {
     return `${day}/${month}/${year}`
   }
 
+  const handleToggleVisibilidad = async (evaluacion: Evaluacion) => {
+    const nuevoEstado = !evaluacion.visible
+
+    // Confirmación si va a hacer visible
+    if (nuevoEstado) {
+      const confirmar = await confirm(
+        "Al hacer visible esta evaluación, se asignará automáticamente a TODOS los estudiantes matriculados en la asignatura. ¿Deseas continuar?",
+        {
+          title: "¿Hacer Evaluación Visible?",
+          confirmText: "Sí, hacer visible",
+          cancelText: "Cancelar",
+        }
+      )
+
+      if (!confirmar) return
+    }
+
+    try {
+      const response = await fetch(`${config.apiUrl}/evaluaciones/${evaluacion.id}/visibilidad`, {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ visible: nuevoEstado }),
+      })
+
+      if (!response.ok) {
+        throw new Error("Error al cambiar visibilidad")
+      }
+
+      const data = await response.json()
+
+      // Actualizar la lista de evaluaciones
+      setEvaluaciones((prev) => prev.map((e) => (e.id === evaluacion.id ? { ...e, visible: nuevoEstado } : e)))
+
+      // Mostrar mensaje apropiado
+      if (nuevoEstado) {
+        showToast(
+          `Evaluación "${evaluacion.nombre}" ahora es visible. Asignada a ${data.alumnos_asignados || 0} estudiantes.`,
+          "success"
+        )
+      } else {
+        showToast(`Evaluación "${evaluacion.nombre}" ahora está oculta para nuevos estudiantes.`, "info")
+      }
+    } catch (error) {
+      console.error("Error al cambiar visibilidad:", error)
+      showToast("Error al cambiar la visibilidad de la evaluación", "error")
+    }
+  }
+
   return (
     <div className="min-h-screen flex flex-col bg-gray-50">
       <Header />
@@ -260,22 +311,58 @@ export default function AsignaturaDetailPage() {
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
               {evaluaciones.map((evaluacion) => (
-                <div
-                  key={evaluacion.id}
-                  onClick={() => handleEvaluacionClick(evaluacion)}
-                  className="rounded-lg p-6 cursor-pointer hover:opacity-90 transition-opacity duration-200 relative overflow-hidden group"
-                  style={{
-                    backgroundImage: 'url(/images/evaluacion-background.png)',
-                    backgroundSize: 'cover',
-                    backgroundPosition: 'center',
-                  }}
-                >
-                  {/* Content */}
-                  <div className="relative z-10">
-                    <h3 className="text-white font-semibold text-lg mb-2 group-hover:text-gray-100">
-                      {evaluacion.nombre}
-                    </h3>
-                    <p className="text-white/90 text-sm">{formatFecha(evaluacion.fecha)}</p>
+                <div key={evaluacion.id} className="relative">
+                  {/* Card de evaluación */}
+                  <div
+                    onClick={() => handleEvaluacionClick(evaluacion)}
+                    className="rounded-lg p-6 cursor-pointer hover:opacity-90 transition-opacity duration-200 relative overflow-hidden group"
+                    style={{
+                      backgroundImage: 'url(/images/evaluacion-background.png)',
+                      backgroundSize: 'cover',
+                      backgroundPosition: 'center',
+                      opacity: evaluacion.visible ? 1 : 0.6,
+                    }}
+                  >
+                    {/* Badge de estado */}
+                    <div className="absolute top-2 right-2 z-20">
+                      <span
+                        className={`text-xs font-semibold px-2 py-1 rounded ${
+                          evaluacion.visible ? "bg-green-500 text-white" : "bg-gray-500 text-white"
+                        }`}
+                      >
+                        {evaluacion.visible ? "VISIBLE" : "OCULTA"}
+                      </span>
+                    </div>
+
+                    {/* Content */}
+                    <div className="relative z-10">
+                      <h3 className="text-white font-semibold text-lg mb-2 group-hover:text-gray-100">
+                        {evaluacion.nombre}
+                      </h3>
+                      <p className="text-white/90 text-sm">{formatFecha(evaluacion.fecha)}</p>
+                    </div>
+                  </div>
+
+                  {/* Toggle de visibilidad */}
+                  <div
+                    className="mt-3 flex items-center justify-between bg-white border border-gray-200 rounded-lg p-3 shadow-sm"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <span className="text-sm font-medium text-slate-700">
+                      {evaluacion.visible ? "Visible para estudiantes" : "Oculta para estudiantes"}
+                    </span>
+                    <button
+                      onClick={() => handleToggleVisibilidad(evaluacion)}
+                      className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 ${
+                        evaluacion.visible ? "bg-blue-600" : "bg-gray-300"
+                      }`}
+                    >
+                      <span
+                        className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
+                          evaluacion.visible ? "translate-x-6" : "translate-x-1"
+                        }`}
+                      />
+                    </button>
                   </div>
                 </div>
               ))}

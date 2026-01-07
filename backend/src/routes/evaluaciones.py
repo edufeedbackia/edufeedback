@@ -1,6 +1,6 @@
 from fastapi import APIRouter, HTTPException, status
 from typing import List
-from ..models.schemas import EvaluacionCreate, EvaluacionResponse, NotaCreate, NotaResponse, EvaluacionHabilitarCreate, EvaluacionSubmitCreate
+from ..models.schemas import EvaluacionCreate, EvaluacionResponse, NotaCreate, NotaResponse, EvaluacionHabilitarCreate, EvaluacionSubmitCreate, EvaluacionVisibilidadUpdate
 from ..config.database import get_db
 from ..services.openai_service import corregir_evaluacion, generar_reporte_global_curso
 from datetime import datetime, date, time
@@ -297,9 +297,11 @@ def listar_alumnos_evaluacion(evaluacion_id: int):
 @router.post("/habilitar", status_code=status.HTTP_201_CREATED)
 def habilitar_evaluacion(evaluacion: EvaluacionHabilitarCreate):
     """
-    Habilitar una nueva evaluación:
+    Crear una nueva evaluación (OCULTA por defecto):
     1. Crea la evaluación con su contenido y respuestas correctas
-    2. Asigna la evaluación a todos los alumnos de la asignatura
+    2. La evaluación se crea con visible=FALSE (oculta para estudiantes)
+    3. NO se asigna automáticamente a ningún alumno
+    4. El profesor debe cambiar visible=TRUE manualmente para asignarla
     """
     # Validar fecha y horas
     validar_fecha_hora_evaluacion(evaluacion.fecha, evaluacion.hora, evaluacion.hora_termino)
@@ -307,43 +309,91 @@ def habilitar_evaluacion(evaluacion: EvaluacionHabilitarCreate):
     with get_db() as conn:
         cursor = conn.cursor()
         try:
-            # 1. Crear la evaluación con contenido y respuestas correctas
+            # 1. Crear la evaluación OCULTA (visible=FALSE)
             cursor.execute(
-                "INSERT INTO evaluacion (asignatura_id, nombre, fecha, hora, hora_termino, contenido, respuestas_correctas) VALUES (%s, %s, %s, %s, %s, %s, %s) RETURNING id",
+                "INSERT INTO evaluacion (asignatura_id, nombre, fecha, hora, hora_termino, contenido, respuestas_correctas, visible) VALUES (%s, %s, %s, %s, %s, %s, %s, FALSE) RETURNING id",
                 (evaluacion.asignatura_id, evaluacion.nombre, evaluacion.fecha, evaluacion.hora, evaluacion.hora_termino, evaluacion.contenido, evaluacion.respuestas_correctas)
             )
             evaluacion_id = cursor.fetchone()['id']
 
-            # 2. Obtener todos los alumnos de la asignatura
-            cursor.execute("""
-                SELECT alumno_id
-                FROM alumno_asignatura
-                WHERE asignatura_id = %s
-            """, (evaluacion.asignatura_id,))
-            alumnos = cursor.fetchall()
-
-            # 3. Asignar la evaluación a cada alumno (sin nota, completada=0)
-            for alumno in alumnos:
-                cursor.execute(
-                    "INSERT INTO alumno_evaluacion (alumno_id, evaluacion_id, nota, completada) VALUES (%s, %s, NULL, 0)",
-                    (alumno['alumno_id'], evaluacion_id)
-                )
+            # 2. NO asignar a ningún alumno (se eliminó la asignación automática)
+            # La asignación ocurrirá cuando se cambie visible=TRUE mediante el trigger de BD
 
             conn.commit()
 
-            # 4. Devolver la evaluación creada
+            # 3. Devolver la evaluación creada
             cursor.execute("SELECT * FROM evaluacion WHERE id = %s", (evaluacion_id,))
             row = cursor.fetchone()
 
             return {
-                "message": "Evaluación habilitada exitosamente",
+                "message": "Evaluación creada exitosamente (oculta para estudiantes). Usa el toggle de visibilidad para asignarla a los alumnos.",
                 "evaluacion_id": evaluacion_id,
-                "alumnos_asignados": len(alumnos),
+                "alumnos_asignados": 0,
                 "evaluacion": dict(row)
             }
         except Exception as e:
             conn.rollback()
-            raise HTTPException(status_code=400, detail=f"Error al habilitar evaluación: {str(e)}")
+            raise HTTPException(status_code=400, detail=f"Error al crear evaluación: {str(e)}")
+
+@router.patch("/{evaluacion_id}/visibilidad", status_code=status.HTTP_200_OK)
+def cambiar_visibilidad_evaluacion(evaluacion_id: int, update: EvaluacionVisibilidadUpdate):
+    """
+    Cambiar la visibilidad de una evaluación.
+
+    - Si se cambia de oculta (False) a visible (True):
+      El trigger de BD asignará automáticamente la evaluación a TODOS los alumnos de la asignatura
+    - Si se cambia de visible (True) a oculta (False):
+      Los alumnos que ya tengan la evaluación asignada NO la perderán (solo se oculta de la UI)
+    """
+    with get_db() as conn:
+        cursor = conn.cursor()
+        try:
+            # Obtener el estado actual
+            cursor.execute("SELECT visible, asignatura_id FROM evaluacion WHERE id = %s", (evaluacion_id,))
+            row = cursor.fetchone()
+
+            if not row:
+                raise HTTPException(status_code=404, detail="Evaluación no encontrada")
+
+            visible_actual = row['visible']
+            asignatura_id = row['asignatura_id']
+
+            # Actualizar visibilidad
+            cursor.execute(
+                "UPDATE evaluacion SET visible = %s WHERE id = %s",
+                (update.visible, evaluacion_id)
+            )
+
+            conn.commit()
+
+            # Contar alumnos si se hizo visible
+            alumnos_asignados = 0
+            if not visible_actual and update.visible:
+                # Contar cuántos alumnos se asignaron
+                cursor.execute(
+                    "SELECT COUNT(*) as total FROM alumno_asignatura WHERE asignatura_id = %s",
+                    (asignatura_id,)
+                )
+                alumnos_asignados = cursor.fetchone()['total']
+
+            # Obtener evaluación actualizada
+            cursor.execute("SELECT * FROM evaluacion WHERE id = %s", (evaluacion_id,))
+            evaluacion = dict(cursor.fetchone())
+
+            return {
+                "message": f"Evaluación {'visible' if update.visible else 'oculta'} exitosamente",
+                "evaluacion_id": evaluacion_id,
+                "visible": update.visible,
+                "alumnos_asignados": alumnos_asignados if not visible_actual and update.visible else None,
+                "evaluacion": evaluacion
+            }
+
+        except HTTPException:
+            conn.rollback()
+            raise
+        except Exception as e:
+            conn.rollback()
+            raise HTTPException(status_code=400, detail=f"Error al cambiar visibilidad: {str(e)}")
 
 @router.get("/{evaluacion_id}/reporte/{alumno_id}")
 def obtener_reporte_evaluacion(evaluacion_id: int, alumno_id: int):
@@ -422,9 +472,9 @@ def enviar_respuestas_evaluacion(submission: EvaluacionSubmitCreate):
             if not cursor.fetchone():
                 raise HTTPException(status_code=404, detail="El alumno no está asignado a esta evaluación")
 
-            # Obtener el contenido y respuestas correctas de la evaluación
+            # Obtener el contenido, respuestas correctas y asignatura de la evaluación
             cursor.execute(
-                "SELECT contenido, respuestas_correctas FROM evaluacion WHERE id = %s",
+                "SELECT contenido, respuestas_correctas, asignatura_id FROM evaluacion WHERE id = %s",
                 (submission.evaluacion_id,)
             )
             evaluacion_data = cursor.fetchone()
@@ -437,13 +487,23 @@ def enviar_respuestas_evaluacion(submission: EvaluacionSubmitCreate):
 
             contenido_evaluacion = evaluacion_data['contenido'] or ""
             respuestas_correctas = evaluacion_data['respuestas_correctas']
+            asignatura_id = evaluacion_data['asignatura_id']
+
+            # Obtener el porcentaje de aprobación de la asignatura
+            cursor.execute(
+                "SELECT porcentaje_aprobacion FROM asignatura WHERE id = %s",
+                (asignatura_id,)
+            )
+            asignatura_data = cursor.fetchone()
+            porcentaje_aprobacion = float(asignatura_data['porcentaje_aprobacion']) if asignatura_data else 55.0
 
             # Corregir evaluación con OpenAI
             try:
                 resultado_correccion = corregir_evaluacion(
                     contenido_evaluacion=contenido_evaluacion,
                     respuestas_correctas=respuestas_correctas,
-                    respuestas_alumno=submission.respuestas
+                    respuestas_alumno=submission.respuestas,
+                    porcentaje_aprobacion=porcentaje_aprobacion
                 )
 
                 nota_calculada = resultado_correccion["nota"]

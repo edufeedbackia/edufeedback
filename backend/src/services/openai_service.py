@@ -123,7 +123,8 @@ Responde ÚNICAMENTE con un JSON válido (sin markdown, sin backticks):
 def _corregir_evaluacion_estructurada(
     contenido: dict,
     respuestas_correctas: dict,
-    respuestas_alumno: dict
+    respuestas_alumno: dict,
+    porcentaje_aprobacion: float = 55.0
 ) -> dict:
     """
     Corrige una evaluación con formato estructurado (JSON).
@@ -216,8 +217,9 @@ def _corregir_evaluacion_estructurada(
     # Calcular cuántas preguntas se consideran "correctas" (para estadísticas)
     preguntas_correctas = sum(1 for detalle in detalles_correccion if detalle.get("correcta", False))
 
-    # Calcular nota usando el puntaje obtenido y el puntaje máximo
-    nota_calculada = _calcular_nota_chilena(puntaje_obtenido, puntaje_maximo)
+    # Calcular nota usando el puntaje obtenido, puntaje máximo y porcentaje de aprobación
+    exigencia = porcentaje_aprobacion / 100.0  # Convertir porcentaje a decimal
+    nota_calculada = _calcular_nota_chilena(puntaje_obtenido, puntaje_maximo, exigencia)
     puntaje_porcentaje = (puntaje_obtenido / puntaje_maximo * 100) if puntaje_maximo > 0 else 0
 
     # Llamar a OpenAI para generar retroalimentación general (ya no necesita evaluar)
@@ -402,7 +404,8 @@ def _calcular_nota_chilena(puntaje_obtenido: float, puntaje_maximo: float, exige
 def corregir_evaluacion(
     contenido_evaluacion: str,
     respuestas_correctas: str,
-    respuestas_alumno: str
+    respuestas_alumno: str,
+    porcentaje_aprobacion: float = 55.0
 ) -> dict:
     """
     Corrige una evaluación utilizando GPT-4 y genera un reporte completo.
@@ -436,7 +439,8 @@ def corregir_evaluacion(
             return _corregir_evaluacion_estructurada(
                 contenido_json,
                 respuestas_correctas_json,
-                respuestas_alumno_json
+                respuestas_alumno_json,
+                porcentaje_aprobacion
             )
     except (json.JSONDecodeError, TypeError):
         # Si no es JSON válido, continuar con el método original
@@ -468,10 +472,10 @@ INSTRUCCIONES CRÍTICAS DE CORRECCIÓN:
 
 3. **Evaluación y calificación**:
    - Compara cada respuesta con la pauta
-   - Calcula la nota usando la FÓRMULA EXACTA con exigencia del 55%:
+   - Calcula la nota usando la FÓRMULA EXACTA con exigencia del {porcentaje_aprobacion}%:
 
-FÓRMULA DE CÁLCULO DE NOTAS (EXIGENCIA 55%):
-- Puntaje mínimo de aprobación (nota 4.0) = 55% del puntaje máximo
+FÓRMULA DE CÁLCULO DE NOTAS (EXIGENCIA {porcentaje_aprobacion}%):
+- Puntaje mínimo de aprobación (nota 4.0) = {porcentaje_aprobacion}% del puntaje máximo
 - Si puntaje_obtenido >= puntaje_mínimo:
   * Nota = 4.0 + ((puntaje_obtenido - puntaje_mínimo) / (puntaje_máximo - puntaje_mínimo)) × 3.0
 - Si puntaje_obtenido < puntaje_mínimo:
@@ -479,15 +483,13 @@ FÓRMULA DE CÁLCULO DE NOTAS (EXIGENCIA 55%):
 
 EJEMPLOS DE CÁLCULO:
 - Si hay 15 preguntas (puntaje máximo = 15):
-  * Puntaje mínimo para 4.0 = 15 × 0.55 = 8.25 puntos
+  * Puntaje mínimo para 4.0 = 15 × {porcentaje_aprobacion / 100} = {15 * porcentaje_aprobacion / 100} puntos
   * 15 puntos correctas → 7.0
-  * 8.25 puntos → 4.0
-  * 4 puntos → 2.4
+  * {15 * porcentaje_aprobacion / 100} puntos → 4.0
 - Si hay 20 preguntas (puntaje máximo = 20):
-  * Puntaje mínimo para 4.0 = 20 × 0.55 = 11 puntos
+  * Puntaje mínimo para 4.0 = 20 × {porcentaje_aprobacion / 100} = {20 * porcentaje_aprobacion / 100} puntos
   * 20 puntos → 7.0
-  * 11 puntos → 4.0
-  * 5.5 puntos → 2.45
+  * {20 * porcentaje_aprobacion / 100} puntos → 4.0
 
 4. **Identificar fortalezas**: ¿Qué conceptos o temas el alumno domina bien? ¿Qué aspectos fueron destacables?
 
@@ -590,7 +592,8 @@ RECUERDA: Calcula la nota usando la fórmula de exigencia 55% indicada arriba.""
         # Recalcular la nota usando nuestra función para asegurar consistencia
         puntaje_obtenido = float(resultado.get("puntaje_obtenido", 0))
         puntaje_maximo = float(resultado.get("puntaje_maximo", 1))
-        nota_calculada = _calcular_nota_chilena(puntaje_obtenido, puntaje_maximo)
+        exigencia = porcentaje_aprobacion / 100.0  # Convertir porcentaje a decimal
+        nota_calculada = _calcular_nota_chilena(puntaje_obtenido, puntaje_maximo, exigencia)
 
         # Usar la nota calculada en lugar de la que retorna OpenAI (para consistencia)
         resultado["nota"] = nota_calculada

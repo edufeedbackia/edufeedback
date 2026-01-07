@@ -58,6 +58,7 @@ class AsignaturaBase(BaseModel):
     descripcion: Optional[str] = None
     seccion: Optional[str] = None
     carrera: Optional[str] = None
+    porcentaje_aprobacion: float = Field(default=55.0, ge=0.0, le=100.0, description="Porcentaje de aprobación para calcular la escala de notas")
 
 class AsignaturaCreate(AsignaturaBase):
     pass
@@ -87,6 +88,7 @@ class EvaluacionResponse(EvaluacionBase):
     asignatura_id: int
     contenido: Optional[str] = None
     respuestas_correctas: Optional[str] = None
+    visible: bool
 
     class Config:
         from_attributes = True
@@ -99,6 +101,9 @@ class EvaluacionHabilitarCreate(BaseModel):
     asignatura_id: int
     contenido: str  # Contenido/preguntas de la evaluación
     respuestas_correctas: str  # Respuestas correctas de la evaluación
+
+class EvaluacionVisibilidadUpdate(BaseModel):
+    visible: bool
 
 class EvaluacionSubmitCreate(BaseModel):
     alumno_id: int

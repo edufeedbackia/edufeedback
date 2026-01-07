@@ -35,7 +35,7 @@ def re_evaluar_evaluacion(evaluacion_id: int):
             print(f"Procesando: {nombre} (ID: {alumno_id})")
 
             cursor.execute("""
-                SELECT e.contenido, e.respuestas_correctas, ae.respuestas, ae.nota as nota_actual
+                SELECT e.contenido, e.respuestas_correctas, ae.respuestas, ae.nota as nota_actual, e.asignatura_id
                 FROM alumno_evaluacion ae
                 INNER JOIN evaluacion e ON ae.evaluacion_id = e.id
                 WHERE ae.evaluacion_id = %s AND ae.alumno_id = %s AND ae.completada = 1
@@ -49,11 +49,17 @@ def re_evaluar_evaluacion(evaluacion_id: int):
 
             print(f"  📝 Nota actual: {row['nota_actual']}")
 
+            # Obtener porcentaje de aprobación de la asignatura
+            cursor.execute("SELECT porcentaje_aprobacion FROM asignatura WHERE id = %s", (row['asignatura_id'],))
+            asignatura_data = cursor.fetchone()
+            porcentaje_aprobacion = float(asignatura_data['porcentaje_aprobacion']) if asignatura_data else 55.0
+
             try:
                 resultado = corregir_evaluacion(
                     contenido_evaluacion=row['contenido'],
                     respuestas_correctas=row['respuestas_correctas'],
-                    respuestas_alumno=row['respuestas']
+                    respuestas_alumno=row['respuestas'],
+                    porcentaje_aprobacion=porcentaje_aprobacion
                 )
 
                 nueva_nota = resultado['nota']

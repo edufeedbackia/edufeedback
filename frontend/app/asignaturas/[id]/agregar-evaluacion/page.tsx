@@ -215,7 +215,7 @@ export default function AgregarEvaluacionPage() {
       console.log("Evaluación habilitada:", data)
 
       // Mostrar mensaje de éxito
-      showToast(`¡Evaluación habilitada exitosamente! Asignada a ${data.alumnos_asignados} estudiantes`, "success")
+      showToast("¡Evaluación creada exitosamente! La evaluación está OCULTA para los estudiantes. Usa el toggle de visibilidad en la lista para hacerla visible y asignarla.", "success")
 
       // Redirigir de vuelta a la página de la asignatura
       router.push(`/asignaturas/${asignaturaId}`)

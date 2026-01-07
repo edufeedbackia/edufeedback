@@ -15,8 +15,8 @@ def crear_asignatura(asignatura: AsignaturaCreate):
         cursor = conn.cursor()
         try:
             cursor.execute(
-                "INSERT INTO asignatura (nombre, codigo) VALUES (%s, %s) RETURNING id",
-                (asignatura.nombre, asignatura.codigo)
+                "INSERT INTO asignatura (nombre, codigo, descripcion, seccion, carrera, porcentaje_aprobacion) VALUES (%s, %s, %s, %s, %s, %s) RETURNING id",
+                (asignatura.nombre, asignatura.codigo, asignatura.descripcion, asignatura.seccion, asignatura.carrera, asignatura.porcentaje_aprobacion)
             )
             asignatura_id = cursor.fetchone()['id']
             cursor.execute("SELECT * FROM asignatura WHERE id = %s", (asignatura_id,))
@@ -52,8 +52,8 @@ def crear_asignatura_completa(asignatura: AsignaturaCreateComplete, profesor_ema
 
             # 2. Crear la asignatura
             cursor.execute(
-                "INSERT INTO asignatura (nombre, codigo, descripcion, seccion, carrera) VALUES (%s, %s, %s, %s, %s) RETURNING id",
-                (asignatura.nombre, asignatura.codigo, asignatura.descripcion, asignatura.seccion, asignatura.carrera)
+                "INSERT INTO asignatura (nombre, codigo, descripcion, seccion, carrera, porcentaje_aprobacion) VALUES (%s, %s, %s, %s, %s, %s) RETURNING id",
+                (asignatura.nombre, asignatura.codigo, asignatura.descripcion, asignatura.seccion, asignatura.carrera, asignatura.porcentaje_aprobacion)
             )
             asignatura_id = cursor.fetchone()['id']
 
@@ -171,8 +171,8 @@ def actualizar_asignatura(asignatura_id: int, asignatura: AsignaturaCreate):
     with get_db() as conn:
         cursor = conn.cursor()
         cursor.execute(
-            "UPDATE asignatura SET nombre = %s, codigo = %s WHERE id = %s",
-            (asignatura.nombre, asignatura.codigo, asignatura_id)
+            "UPDATE asignatura SET nombre = %s, codigo = %s, descripcion = %s, seccion = %s, carrera = %s, porcentaje_aprobacion = %s WHERE id = %s",
+            (asignatura.nombre, asignatura.codigo, asignatura.descripcion, asignatura.seccion, asignatura.carrera, asignatura.porcentaje_aprobacion, asignatura_id)
         )
         if cursor.rowcount == 0:
             raise HTTPException(status_code=404, detail="Asignatura no encontrada")
@@ -271,11 +271,11 @@ def listar_profesores_asignatura(asignatura_id: int):
 
 @router.get("/{asignatura_id}/evaluaciones")
 def listar_evaluaciones_asignatura(asignatura_id: int):
-    """Obtener todas las evaluaciones de una asignatura."""
+    """Obtener todas las evaluaciones de una asignatura (incluye campo visible)."""
     with get_db() as conn:
         cursor = conn.cursor()
         cursor.execute("""
-            SELECT id, nombre, fecha, hora, asignatura_id
+            SELECT id, nombre, fecha, hora, asignatura_id, visible
             FROM evaluacion
             WHERE asignatura_id = %s
             ORDER BY fecha ASC, hora ASC

@@ -29,6 +29,7 @@ export default function AsignaturasPage() {
     descripcion: "",
     carrera: "",
     seccion: "",
+    porcentaje_aprobacion: "55",
     alumnos: "",
   })
 
@@ -93,6 +94,7 @@ export default function AsignaturasPage() {
         codigo: null, // Opcional
         seccion: formData.seccion,
         carrera: formData.carrera,
+        porcentaje_aprobacion: parseFloat(formData.porcentaje_aprobacion),
         correos_alumnos: formData.alumnos,
       }
 
@@ -125,7 +127,7 @@ export default function AsignaturasPage() {
 
       // Cerrar modal y limpiar formulario
       setShowModal(false)
-      setFormData({ nombre: "", descripcion: "", carrera: "", seccion: "", alumnos: "" })
+      setFormData({ nombre: "", descripcion: "", carrera: "", seccion: "", porcentaje_aprobacion: "55", alumnos: "" })
 
       // Recargar asignaturas
       const userEmailRefresh = localStorage.getItem("userEmail")
@@ -146,7 +148,7 @@ export default function AsignaturasPage() {
 
   const handleCancel = () => {
     setShowModal(false)
-    setFormData({ nombre: "", descripcion: "", carrera: "", seccion: "", alumnos: "" })
+    setFormData({ nombre: "", descripcion: "", carrera: "", seccion: "", porcentaje_aprobacion: "55", alumnos: "" })
   }
 
   return (
@@ -263,6 +265,26 @@ export default function AsignaturasPage() {
                     className="w-full"
                   />
                 </div>
+              </div>
+
+              {/* Third Row - Porcentaje de Aprobación */}
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-2">
+                  Porcentaje de Aprobación (%)
+                </label>
+                <p className="text-xs text-slate-500 mb-2">
+                  Indica el porcentaje mínimo requerido para obtener la nota 4.0 (aprobación)
+                </p>
+                <Input
+                  type="number"
+                  min="0"
+                  max="100"
+                  step="0.1"
+                  value={formData.porcentaje_aprobacion}
+                  onChange={(e) => handleInputChange("porcentaje_aprobacion", e.target.value)}
+                  className="w-full md:w-1/2"
+                  placeholder="Ej: 55"
+                />
               </div>
 
               {/* Invitar Alumnos */}
