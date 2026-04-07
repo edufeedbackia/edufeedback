@@ -337,7 +337,7 @@ export default function TomarEvaluacionPage({
             )}
             <button
               onClick={() => router.push(`/alumno/asignaturas/${asignaturaId}`)}
-              className="mt-6 px-6 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 transition-colors"
+              className="mt-6 px-6 py-2 bg-primary text-primary-foreground rounded-md hover:opacity-90 transition-colors"
             >
               Volver a la asignatura
             </button>
@@ -383,7 +383,7 @@ export default function TomarEvaluacionPage({
         )}
 
         {/* Instrucciones */}
-        <div className="bg-blue-600 text-white p-6 rounded-lg mb-6">
+        <div className="bg-primary text-primary-foreground p-6 rounded-lg mb-6">
           <h2 className="text-lg font-semibold mb-3">Instrucciones</h2>
           <p className="leading-relaxed">
             Lee cuidadosamente cada pregunta y proporciona tu respuesta en el campo de texto correspondiente.
@@ -404,7 +404,7 @@ export default function TomarEvaluacionPage({
                 return (
                 <div key={pregunta.numero} className="border border-gray-300 rounded-lg p-5 bg-gray-50">
                   <div className="mb-4">
-                    <span className={`inline-block ${esCaso ? 'bg-purple-600' : 'bg-blue-600'} text-white px-3 py-1 rounded-full text-sm font-semibold mb-2`}>
+                    <span className={`inline-block ${esCaso ? 'bg-purple-600' : 'bg-primary'} text-white px-3 py-1 rounded-full text-sm font-semibold mb-2`}>
                       {etiquetaPregunta}
                     </span>
                     <p className="text-slate-700 text-lg mt-2">{textoPregunta}</p>
@@ -481,7 +481,7 @@ export default function TomarEvaluacionPage({
             </button>
             <button
               onClick={handleEnviar}
-              className="px-6 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 transition-colors disabled:bg-gray-400 disabled:cursor-not-allowed"
+              className="px-6 py-2 bg-primary text-primary-foreground rounded-md hover:opacity-90 transition-colors disabled:bg-gray-400 disabled:cursor-not-allowed"
               disabled={submitting}
             >
               {submitting ? "Enviando..." : "Enviar Evaluación"}

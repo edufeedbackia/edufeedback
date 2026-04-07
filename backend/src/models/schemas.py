@@ -196,3 +196,38 @@ class InvitacionesListResponse(BaseModel):
     invitaciones_pendientes: list
     total_alumnos: int
     total_pendientes: int
+
+# Modelos de Archivos (Google Drive)
+class ArchivoBase(BaseModel):
+    nombre: str
+    mime_type: str
+    size_bytes: int
+    visible: bool = True
+
+class ArchivoCreate(ArchivoBase):
+    drive_file_id: str
+    drive_folder_id: str
+    asignatura_id: int
+    profesor_id: int
+
+class ArchivoResponse(ArchivoBase):
+    id: int
+    drive_file_id: str
+    asignatura_id: int
+    profesor_id: int
+    fecha_subida: datetime
+
+    @field_serializer('fecha_subida')
+    def serialize_datetime(self, dt: datetime, _info):
+        return dt.isoformat() if dt else None
+
+    class Config:
+        from_attributes = True
+
+class ArchivoUploadResponse(BaseModel):
+    success: bool
+    archivo_id: int
+    drive_file_id: str
+    nombre: str
+    size_bytes: int
+    mensaje: str

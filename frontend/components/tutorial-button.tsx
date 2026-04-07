@@ -107,7 +107,7 @@ export function TutorialButton() {
       {/* Botón flotante */}
       <button
         onClick={() => setIsOpen(true)}
-        className="fixed bottom-6 right-6 z-50 bg-blue-600 hover:bg-blue-700 text-white rounded-full p-4 shadow-lg transition-all duration-300 hover:scale-110 group"
+        className="fixed bottom-6 right-6 z-50 bg-primary hover:opacity-90 text-primary-foreground rounded-full p-4 shadow-lg transition-all duration-300 hover:scale-110 group"
         aria-label="Abrir tutorial"
         title="Tutorial de ayuda"
       >
@@ -125,7 +125,7 @@ export function TutorialButton() {
             <div className="sticky top-0 bg-white border-b border-gray-200 p-6 flex justify-between items-center">
               <div>
                 <h2 className="text-2xl font-bold text-slate-800 flex items-center gap-2">
-                  <HelpCircle className="w-7 h-7 text-blue-600" />
+                  <HelpCircle className="w-7 h-7 text-primary" />
                   Tutorial de la Plataforma
                 </h2>
                 <p className="text-slate-600 text-sm mt-1">
@@ -148,14 +148,14 @@ export function TutorialButton() {
                   <button
                     key={option.type}
                     onClick={() => handleStartTour(option.type)}
-                    className="w-full text-left p-4 rounded-lg border-2 border-gray-200 hover:border-blue-500 hover:bg-blue-50 transition-all duration-200 group"
+                    className="w-full text-left p-4 rounded-lg border-2 border-gray-200 hover:border-primary/50 hover:bg-primary/5 transition-all duration-200 group"
                   >
                     <div className="flex items-start gap-4">
-                      <div className="p-3 bg-blue-100 rounded-lg text-blue-600 group-hover:bg-blue-600 group-hover:text-white transition-colors">
+                      <div className="p-3 bg-primary/10 rounded-lg text-primary group-hover:bg-primary group-hover:text-primary-foreground transition-colors">
                         {option.icon}
                       </div>
                       <div className="flex-1">
-                        <h3 className="font-semibold text-slate-800 group-hover:text-blue-600 transition-colors">
+                        <h3 className="font-semibold text-slate-800 group-hover:text-primary transition-colors">
                           {option.label}
                         </h3>
                         <p className="text-sm text-slate-600 mt-1">

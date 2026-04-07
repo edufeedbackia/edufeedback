@@ -54,7 +54,7 @@ export default function AgregarEvaluacionPage() {
   const [fecha, setFecha] = useState("")
   const [hora, setHora] = useState("")
   const [horaTermino, setHoraTermino] = useState("")
-  const [sessionId] = useState(() => `session-${Date.now()}`)
+  const [sessionId] = useState(() => `asignatura_${params.id}__session-${Date.now()}`)
   const [preguntas, setPreguntas] = useState<Pregunta[]>([])
   const [showConfiguracion, setShowConfiguracion] = useState(false)
   const [parseExitoso, setParseExitoso] = useState(false)
@@ -709,7 +709,7 @@ Genera el JSON ahora:`,
 
       <main className="flex-1 p-8">
         <div className="flex items-center gap-4 mb-8">
-          <Button onClick={handleBack} variant="ghost" className="p-2 hover:bg-slate-100">
+          <Button onClick={handleBack} variant="outline" className="p-2 text-foreground border-border hover:bg-accent">
             <ArrowLeft className="w-5 h-5" />
           </Button>
           <h1 className="text-4xl font-bold text-slate-800">{asignatura.nombre} &gt; Crear Evaluación</h1>
@@ -797,7 +797,7 @@ Genera el JSON ahora:`,
                           <div
                             className={`max-w-[80%] rounded-lg px-4 py-2 ${
                               msg.role === "user"
-                                ? "bg-blue-600 text-white"
+                                ? "bg-primary text-primary-foreground"
                                 : "bg-white text-slate-800 border border-slate-200"
                             }`}
                           >
@@ -851,7 +851,7 @@ Genera el JSON ahora:`,
                       }
                     }}
                   />
-                  <Button type="submit" disabled={isLoading || !inputMessage.trim()} className="bg-blue-600 hover:bg-blue-700 self-end">
+                  <Button type="submit" disabled={isLoading || !inputMessage.trim()} className="self-end">
                     <Send className="w-4 h-4" />
                   </Button>
                 </form>
@@ -862,13 +862,12 @@ Genera el JSON ahora:`,
           {/* Columna derecha - Preview con dos columnas */}
           <div className="bg-white rounded-lg border-2 border-blue-200 p-6 relative">
             <div className="absolute top-4 right-4 flex gap-2">
-              <Button size="sm" className="bg-blue-600 hover:bg-blue-700 text-white" disabled={!showPreview}>
+              <Button size="sm" disabled={!showPreview}>
                 <FileSpreadsheet className="w-4 h-4 mr-2" />
                 Exportar a Excel
               </Button>
               <Button
                 size="sm"
-                className="bg-blue-600 hover:bg-blue-700 text-white"
                 disabled={!showPreview}
                 onClick={handleDownloadPDF}
               >
@@ -948,7 +947,7 @@ Genera el JSON ahora:`,
                   <div id="agregar-pregunta-btn" className="flex gap-2 mb-4">
                     <button
                       onClick={agregarPreguntaAlternativa}
-                      className="flex-1 bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded text-sm font-medium"
+                      className="flex-1 bg-primary hover:opacity-90 text-primary-foreground px-4 py-2 rounded text-sm font-medium"
                     >
                       + Agregar Pregunta de Alternativa
                     </button>
@@ -1181,7 +1180,6 @@ Genera el JSON ahora:`,
           </Button>
           <Button
             onClick={handleHabilitarEvaluacion}
-            className="bg-blue-600 hover:bg-blue-700 text-white"
             disabled={!showPreview || isEnabling}
           >
             {isEnabling ? "Habilitando..." : "Habilitar Evaluación"}

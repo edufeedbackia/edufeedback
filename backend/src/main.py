@@ -1,6 +1,6 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from .routes import usuarios, profesores, alumnos, asignaturas, evaluaciones, auth, n8n_proxy, invitaciones
+from .routes import usuarios, profesores, alumnos, asignaturas, evaluaciones, auth, n8n_proxy, invitaciones, archivos
 from .config import settings  # Importar para cargar variables de entorno
 
 app = FastAPI(
@@ -40,6 +40,7 @@ app.include_router(asignaturas.router)
 app.include_router(evaluaciones.router)
 app.include_router(n8n_proxy.router)
 app.include_router(invitaciones.router)
+app.include_router(archivos.router)
 
 @app.get("/")
 def root():

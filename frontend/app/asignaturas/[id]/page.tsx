@@ -9,6 +9,9 @@ import { config } from "@/lib/config"
 import { GestionEstudiantes } from "@/components/gestion-estudiantes"
 import { useConfirmDialog } from "@/components/confirm-dialog"
 import { useAutoTutorial } from "@/lib/hooks/use-auto-tutorial"
+import { AsignaturaDetailSkeleton } from "@/components/loading-skeletons"
+import { EmptyState } from "@/components/empty-state"
+import { ClipboardList, FileX } from "lucide-react"
 
 interface Asignatura {
   id: number
@@ -28,6 +31,16 @@ interface Evaluacion {
   visible: boolean
 }
 
+interface Archivo {
+  id: number
+  nombre: string
+  drive_file_id: string
+  mime_type: string
+  size_bytes: number
+  fecha_subida: string
+  visible: boolean
+}
+
 export default function AsignaturaDetailPage() {
   const params = useParams()
   const router = useRouter()
@@ -41,6 +54,11 @@ export default function AsignaturaDetailPage() {
   const [isDeleting, setIsDeleting] = useState(false)
   const [activeTab, setActiveTab] = useState<"evaluaciones" | "estudiantes">("evaluaciones")
   const [showContentModal, setShowContentModal] = useState(false)
+  const [archivos, setArchivos] = useState<Archivo[]>([])
+  const [isLoadingArchivos, setIsLoadingArchivos] = useState(false)
+  const [isUploading, setIsUploading] = useState(false)
+  const [selectedFile, setSelectedFile] = useState<File | null>(null)
+  const [dragActive, setDragActive] = useState(false)
 
   // Activar tutorial automáticamente en la primera visita
   useAutoTutorial("asignatura-detalle", {
@@ -76,12 +94,18 @@ export default function AsignaturaDetailPage() {
     fetchData()
   }, [asignaturaId])
 
+  useEffect(() => {
+    if (showContentModal) {
+      fetchArchivos()
+    }
+  }, [showContentModal])
+
   if (isLoading) {
     return (
       <div className="min-h-screen flex flex-col bg-gray-50">
         <Header />
-        <main className="flex-1 flex justify-center items-center">
-          <p className="text-slate-600 text-lg">Cargando...</p>
+        <main className="flex-1 p-8">
+          <AsignaturaDetailSkeleton />
         </main>
       </div>
     )
@@ -149,6 +173,131 @@ export default function AsignaturaDetailPage() {
     }
   }
 
+  const fetchArchivos = async () => {
+    setIsLoadingArchivos(true)
+    try {
+      const response = await fetch(`${config.apiUrl}/archivos/asignatura/${asignaturaId}`)
+      if (!response.ok) {
+        throw new Error("Error al cargar archivos")
+      }
+      const data = await response.json()
+      setArchivos(data)
+    } catch (error) {
+      console.error("Error al cargar archivos:", error)
+      showToast("Error al cargar archivos", "error")
+    } finally {
+      setIsLoadingArchivos(false)
+    }
+  }
+
+  const handleDrag = (e: React.DragEvent) => {
+    e.preventDefault()
+    e.stopPropagation()
+    if (e.type === "dragenter" || e.type === "dragover") {
+      setDragActive(true)
+    } else if (e.type === "dragleave") {
+      setDragActive(false)
+    }
+  }
+
+  const handleDrop = (e: React.DragEvent) => {
+    e.preventDefault()
+    e.stopPropagation()
+    setDragActive(false)
+    if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+      handleFileSelect(e.dataTransfer.files[0])
+    }
+  }
+
+  const handleFileSelect = (file: File) => {
+    // Validar tamaño (100 MB máximo)
+    const maxSize = 100 * 1024 * 1024
+    if (file.size > maxSize) {
+      showToast("Archivo demasiado grande. Máximo 100 MB", "error")
+      return
+    }
+    setSelectedFile(file)
+  }
+
+  const handleUpload = async () => {
+    if (!selectedFile) return
+
+    setIsUploading(true)
+
+    try {
+      // Obtener profesor_id
+      const userEmail = localStorage.getItem("userEmail")
+      if (!userEmail) {
+        showToast("Error: No se encontró el email del usuario", "error")
+        return
+      }
+
+      const profesorResponse = await fetch(`${config.apiUrl}/profesores/por-correo/${encodeURIComponent(userEmail)}`)
+      if (!profesorResponse.ok) {
+        throw new Error("Error al obtener información del profesor")
+      }
+      const profesor = await profesorResponse.json()
+
+      // Crear FormData
+      const formData = new FormData()
+      formData.append("file", selectedFile)
+      formData.append("asignatura_id", asignaturaId.toString())
+      formData.append("profesor_id", profesor.id.toString())
+
+      // Subir archivo
+      const response = await fetch(`${config.apiUrl}/archivos/upload`, {
+        method: "POST",
+        body: formData,
+      })
+
+      if (!response.ok) {
+        const errorData = await response.json()
+        throw new Error(errorData.detail || "Error al subir archivo")
+      }
+
+      showToast("Archivo subido exitosamente", "success")
+      setSelectedFile(null)
+      fetchArchivos() // Recargar lista de archivos
+    } catch (error: any) {
+      console.error("Error al subir archivo:", error)
+      showToast(error.message || "Error al subir archivo", "error")
+    } finally {
+      setIsUploading(false)
+    }
+  }
+
+  const handleDescargar = async (archivo: Archivo) => {
+    try {
+      const response = await fetch(`${config.apiUrl}/archivos/${archivo.id}/download`)
+      if (!response.ok) {
+        throw new Error("Error al descargar archivo")
+      }
+
+      const blob = await response.blob()
+      const url = window.URL.createObjectURL(blob)
+      const a = document.createElement("a")
+      a.href = url
+      a.download = archivo.nombre
+      document.body.appendChild(a)
+      a.click()
+      document.body.removeChild(a)
+      window.URL.revokeObjectURL(url)
+
+      showToast("Archivo descargado", "success")
+    } catch (error) {
+      console.error("Error al descargar archivo:", error)
+      showToast("Error al descargar archivo", "error")
+    }
+  }
+
+  const formatFileSize = (bytes: number): string => {
+    if (bytes === 0) return "0 Bytes"
+    const k = 1024
+    const sizes = ["Bytes", "KB", "MB", "GB"]
+    const i = Math.floor(Math.log(bytes) / Math.log(k))
+    return Math.round(bytes / Math.pow(k, i) * 100) / 100 + " " + sizes[i]
+  }
+
   const formatFecha = (fecha: string) => {
     // Convertir fecha de formato YYYY-MM-DD a DD/MM/YYYY
     const [year, month, day] = fecha.split('-')
@@ -214,7 +363,7 @@ export default function AsignaturaDetailPage() {
         {/* Header Section */}
         <div className="flex justify-between items-center mb-6">
           <div className="flex items-center gap-4">
-            <Button onClick={handleBack} variant="ghost" className="p-2 hover:bg-slate-100">
+            <Button onClick={handleBack} variant="outline" className="p-2 text-foreground border-border hover:bg-accent">
               <ArrowLeft className="w-5 h-5" />
             </Button>
             <h1 className="text-4xl font-bold text-slate-800">{asignatura.nombre}</h1>
@@ -238,7 +387,7 @@ export default function AsignaturaDetailPage() {
             <Button
               id="agregar-evaluacion-btn"
               onClick={handleAgregarEvaluacion}
-              className="bg-slate-600 hover:bg-slate-700 text-white px-6 py-3 rounded-lg font-medium"
+              className="px-6 py-3 rounded-lg font-medium"
             >
               Crear Evaluación
             </Button>
@@ -305,9 +454,12 @@ export default function AsignaturaDetailPage() {
         {activeTab === "evaluaciones" ? (
           /* Evaluaciones Grid */
           evaluaciones.length === 0 ? (
-            <div className="flex justify-center items-center py-20">
-              <p className="text-slate-600 text-lg">No hay evaluaciones creadas para esta asignatura</p>
-            </div>
+            <EmptyState
+              icon={ClipboardList}
+              title="Sin evaluaciones"
+              description="Esta asignatura no tiene evaluaciones aún. Crea la primera para asignarla a tus estudiantes."
+              action={{ label: "Crear Evaluación", onClick: handleAgregarEvaluacion }}
+            />
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
               {evaluaciones.map((evaluacion) => (
@@ -386,13 +538,16 @@ export default function AsignaturaDetailPage() {
       {/* Dialog de confirmación */}
       {ConfirmDialogComponent}
 
-      {/* Modal de Subir Contenido (Demo) */}
+      {/* Modal de Gestión de Archivos */}
       {showContentModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center">
           {/* Overlay */}
           <div
             className="absolute inset-0 bg-black/50 backdrop-blur-sm"
-            onClick={() => setShowContentModal(false)}
+            onClick={() => {
+              setShowContentModal(false)
+              setSelectedFile(null)
+            }}
           />
 
           {/* Modal Content */}
@@ -404,7 +559,10 @@ export default function AsignaturaDetailPage() {
                 <h2 className="text-2xl font-bold text-white">Gestión de Contenidos</h2>
               </div>
               <button
-                onClick={() => setShowContentModal(false)}
+                onClick={() => {
+                  setShowContentModal(false)
+                  setSelectedFile(null)
+                }}
                 className="text-white hover:bg-white/20 rounded-full p-2 transition-colors"
               >
                 <X className="w-6 h-6" />
@@ -414,105 +572,128 @@ export default function AsignaturaDetailPage() {
             {/* Body */}
             <div className="p-6">
               {/* Upload Area */}
-              <div className="border-2 border-dashed border-green-300 rounded-lg p-8 mb-6 bg-green-50 hover:bg-green-100 transition-colors cursor-pointer">
+              <div
+                className={`border-2 border-dashed rounded-lg p-8 mb-6 transition-all cursor-pointer ${
+                  dragActive
+                    ? "border-green-500 bg-green-100"
+                    : "border-green-300 bg-green-50 hover:bg-green-100"
+                }`}
+                onDragEnter={handleDrag}
+                onDragLeave={handleDrag}
+                onDragOver={handleDrag}
+                onDrop={handleDrop}
+                onClick={() => document.getElementById("file-input")?.click()}
+              >
+                <input
+                  id="file-input"
+                  type="file"
+                  className="hidden"
+                  onChange={(e) => {
+                    if (e.target.files && e.target.files.length > 0) {
+                      handleFileSelect(e.target.files[0])
+                    }
+                  }}
+                  accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.jpg,.jpeg,.png,.gif,.webp,.mp4,.mpeg,.mov,.txt,.csv,.zip,.rar"
+                />
                 <div className="flex flex-col items-center justify-center text-center">
                   <Upload className="w-16 h-16 text-green-600 mb-4" />
                   <h3 className="text-xl font-semibold text-slate-800 mb-2">
-                    Arrastra archivos aquí o haz clic para seleccionar
+                    {selectedFile ? selectedFile.name : "Arrastra archivos aquí o haz clic para seleccionar"}
                   </h3>
                   <p className="text-sm text-slate-600 mb-4">
-                    Soporta PDF, Word, PowerPoint, Excel, imágenes y videos
+                    {selectedFile
+                      ? `Tamaño: ${formatFileSize(selectedFile.size)}`
+                      : "Soporta PDF, Word, PowerPoint, Excel, imágenes y videos (máx. 100 MB)"}
                   </p>
-                  <Button className="bg-green-600 hover:bg-green-700 text-white">
-                    Seleccionar Archivos
-                  </Button>
+                  {selectedFile ? (
+                    <div className="flex gap-2">
+                      <Button
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          handleUpload()
+                        }}
+                        disabled={isUploading}
+                        className="bg-green-600 hover:bg-green-700 text-white"
+                      >
+                        {isUploading ? "Subiendo..." : "Subir Archivo"}
+                      </Button>
+                      <Button
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          setSelectedFile(null)
+                        }}
+                        disabled={isUploading}
+                        variant="outline"
+                      >
+                        Cancelar
+                      </Button>
+                    </div>
+                  ) : (
+                    <Button className="bg-green-600 hover:bg-green-700 text-white">
+                      Seleccionar Archivo
+                    </Button>
+                  )}
                 </div>
               </div>
 
-              {/* Carpetas y Archivos Demo */}
+              {/* Lista de Archivos */}
               <div className="space-y-4">
                 <h3 className="text-lg font-semibold text-slate-800 mb-3 flex items-center gap-2">
-                  <Folder className="w-5 h-5 text-yellow-600" />
-                  Contenidos de la Asignatura
+                  <FileText className="w-5 h-5 text-blue-600" />
+                  Archivos de la Asignatura ({archivos.length})
                 </h3>
 
-                {/* Lista de carpetas de ejemplo */}
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                  {/* Carpeta 1 */}
-                  <div className="flex items-center gap-3 p-4 border border-gray-200 rounded-lg hover:bg-gray-50 cursor-pointer transition-colors">
-                    <Folder className="w-10 h-10 text-yellow-500 flex-shrink-0" />
-                    <div className="flex-1 min-w-0">
-                      <p className="font-semibold text-slate-800 truncate">Unidad 1 - Introducción</p>
-                      <p className="text-sm text-slate-500">5 archivos</p>
-                    </div>
+                {isLoadingArchivos ? (
+                  <div className="text-center py-8">
+                    <p className="text-slate-600">Cargando archivos...</p>
                   </div>
-
-                  {/* Carpeta 2 */}
-                  <div className="flex items-center gap-3 p-4 border border-gray-200 rounded-lg hover:bg-gray-50 cursor-pointer transition-colors">
-                    <Folder className="w-10 h-10 text-yellow-500 flex-shrink-0" />
-                    <div className="flex-1 min-w-0">
-                      <p className="font-semibold text-slate-800 truncate">Unidad 2 - Conceptos Básicos</p>
-                      <p className="text-sm text-slate-500">8 archivos</p>
-                    </div>
-                  </div>
-
-                  {/* Carpeta 3 */}
-                  <div className="flex items-center gap-3 p-4 border border-gray-200 rounded-lg hover:bg-gray-50 cursor-pointer transition-colors">
-                    <Folder className="w-10 h-10 text-yellow-500 flex-shrink-0" />
-                    <div className="flex-1 min-w-0">
-                      <p className="font-semibold text-slate-800 truncate">Material de Apoyo</p>
-                      <p className="text-sm text-slate-500">12 archivos</p>
-                    </div>
-                  </div>
-
-                  {/* Carpeta 4 */}
-                  <div className="flex items-center gap-3 p-4 border border-gray-200 rounded-lg hover:bg-gray-50 cursor-pointer transition-colors">
-                    <Folder className="w-10 h-10 text-yellow-500 flex-shrink-0" />
-                    <div className="flex-1 min-w-0">
-                      <p className="font-semibold text-slate-800 truncate">Ejercicios Prácticos</p>
-                      <p className="text-sm text-slate-500">15 archivos</p>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Archivos recientes de ejemplo */}
-                <div className="mt-6">
-                  <h4 className="text-md font-semibold text-slate-700 mb-3">Archivos Recientes</h4>
+                ) : archivos.length === 0 ? (
+                  <EmptyState
+                    icon={FileX}
+                    title="Sin archivos"
+                    description="Sube tu primer archivo usando el área de arriba."
+                  />
+                ) : (
                   <div className="space-y-2">
-                    <div className="flex items-center gap-3 p-3 border border-gray-200 rounded-lg hover:bg-gray-50">
-                      <FileText className="w-8 h-8 text-red-500 flex-shrink-0" />
-                      <div className="flex-1 min-w-0">
-                        <p className="font-medium text-slate-800 truncate">Presentación Clase 1.pdf</p>
-                        <p className="text-xs text-slate-500">2.4 MB • Subido hace 2 días</p>
+                    {archivos.map((archivo) => (
+                      <div
+                        key={archivo.id}
+                        className="flex items-center justify-between gap-3 p-4 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors"
+                      >
+                        <div className="flex items-center gap-3 flex-1 min-w-0">
+                          <FileText className="w-8 h-8 text-blue-500 flex-shrink-0" />
+                          <div className="flex-1 min-w-0">
+                            <p className="font-medium text-slate-800 truncate">{archivo.nombre}</p>
+                            <p className="text-xs text-slate-500">
+                              {formatFileSize(archivo.size_bytes)} • {new Date(archivo.fecha_subida).toLocaleDateString('es-ES')}
+                            </p>
+                          </div>
+                        </div>
+                        <Button
+                          onClick={() => handleDescargar(archivo)}
+                          size="sm"
+                          className="flex-shrink-0"
+                        >
+                          Descargar
+                        </Button>
                       </div>
-                    </div>
-                    <div className="flex items-center gap-3 p-3 border border-gray-200 rounded-lg hover:bg-gray-50">
-                      <FileText className="w-8 h-8 text-blue-500 flex-shrink-0" />
-                      <div className="flex-1 min-w-0">
-                        <p className="font-medium text-slate-800 truncate">Guía de Ejercicios.docx</p>
-                        <p className="text-xs text-slate-500">1.8 MB • Subido hace 5 días</p>
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-3 p-3 border border-gray-200 rounded-lg hover:bg-gray-50">
-                      <FileText className="w-8 h-8 text-green-500 flex-shrink-0" />
-                      <div className="flex-1 min-w-0">
-                        <p className="font-medium text-slate-800 truncate">Datos de Ejemplo.xlsx</p>
-                        <p className="text-xs text-slate-500">856 KB • Subido hace 1 semana</p>
-                      </div>
-                    </div>
+                    ))}
                   </div>
-                </div>
+                )}
               </div>
             </div>
 
             {/* Footer */}
             <div className="flex items-center justify-between p-6 border-t border-gray-200 bg-gray-50">
               <p className="text-sm text-slate-600">
-                <span className="font-semibold">Próximamente:</span> Gestión completa de archivos en la nube
+                <span className="font-semibold">Almacenamiento:</span> Google Drive
               </p>
               <Button
-                onClick={() => setShowContentModal(false)}
-                className="bg-slate-600 hover:bg-slate-700 text-white"
+                onClick={() => {
+                  setShowContentModal(false)
+                  setSelectedFile(null)
+                }}
+                className=""
               >
                 Cerrar
               </Button>

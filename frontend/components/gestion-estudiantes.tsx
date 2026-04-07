@@ -219,7 +219,7 @@ export function GestionEstudiantes({ asignaturaId, asignaturaNombre }: GestionEs
         </div>
         <Button
           onClick={() => setShowInviteModal(true)}
-          className="bg-blue-600 hover:bg-blue-700 text-white"
+          className=""
         >
           <UserPlus className="w-4 h-4 mr-2" />
           Invitar Alumnos
@@ -367,7 +367,7 @@ export function GestionEstudiantes({ asignaturaId, asignaturaNombre }: GestionEs
               </Button>
               <Button
                 onClick={handleInvitar}
-                className="bg-blue-600 hover:bg-blue-700 text-white"
+                className=""
                 disabled={isInviting}
               >
                 {isInviting ? (

@@ -513,7 +513,7 @@ export default function ReporteEvaluacionPage({
         <div className="mb-6">
           <button
             onClick={() => router.push(`/alumno/asignaturas/${asignaturaId}`)}
-            className="text-blue-600 hover:text-blue-700 mb-4 inline-flex items-center"
+            className="text-primary hover:opacity-75 mb-4 inline-flex items-center font-medium"
           >
             ← Volver a la asignatura
           </button>
@@ -598,7 +598,7 @@ export default function ReporteEvaluacionPage({
                     >
                       {/* Encabezado de la pregunta */}
                       <div className="flex items-center justify-between mb-3 flex-wrap gap-2">
-                        <span className={`inline-block ${esCaso ? 'bg-purple-600' : 'bg-blue-600'} text-white px-3 py-1 rounded-full text-sm font-semibold`}>
+                        <span className={`inline-block ${esCaso ? 'bg-purple-600' : 'bg-primary'} text-white px-3 py-1 rounded-full text-sm font-semibold`}>
                           {etiqueta}
                         </span>
                         <div className="flex items-center gap-2">
@@ -828,7 +828,7 @@ export default function ReporteEvaluacionPage({
           </button>
           <button
             onClick={() => router.push(`/alumno/asignaturas/${asignaturaId}`)}
-            className="px-8 py-3 bg-blue-600 text-white rounded-md hover:bg-blue-700 transition-colors font-medium"
+            className="px-8 py-3 bg-primary text-primary-foreground rounded-md hover:opacity-90 transition-colors font-medium"
           >
             Volver a Mis Evaluaciones
           </button>

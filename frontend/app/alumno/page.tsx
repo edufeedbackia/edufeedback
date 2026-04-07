@@ -5,6 +5,9 @@ import { Header } from "@/components/header"
 import { Card, CardContent } from "@/components/ui/card"
 import { config } from "@/lib/config"
 import { useAutoTutorial } from "@/lib/hooks/use-auto-tutorial"
+import { AlumnoDashboardSkeleton } from "@/components/loading-skeletons"
+import { EmptyState } from "@/components/empty-state"
+import { GraduationCap } from "lucide-react"
 
 interface Asignatura {
   id: number
@@ -138,8 +141,8 @@ export default function AlumnoPage() {
     return (
       <div className="min-h-screen flex flex-col bg-gray-50">
         <Header />
-        <div className="flex-1 flex items-center justify-center">
-          <p className="text-slate-600">Cargando asignaturas...</p>
+        <div className="flex-1 p-8">
+          <AlumnoDashboardSkeleton />
         </div>
       </div>
     )
@@ -156,9 +159,11 @@ export default function AlumnoPage() {
               <h1 className="text-3xl font-bold text-slate-700 mb-6">Asignaturas</h1>
 
               {asignaturas.length === 0 ? (
-                <div className="text-center py-12">
-                  <p className="text-slate-600 text-lg">No estás inscrito en ninguna asignatura</p>
-                </div>
+                <EmptyState
+                  icon={GraduationCap}
+                  title="Sin asignaturas inscritas"
+                  description="Aún no estás inscrito en ninguna asignatura. Contacta a tu profesor para recibir una invitación."
+                />
               ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
                   {asignaturas.map((asignatura) => (

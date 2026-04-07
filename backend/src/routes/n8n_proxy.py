@@ -5,7 +5,7 @@ import httpx
 router = APIRouter(prefix="/n8n", tags=["n8n"])
 
 class ChatMessage(BaseModel):
-    sessionId: str
+    sessionId: str  # Formato: "asignatura_{id}__session-{timestamp}"
     chatInput: str
 
 @router.post("/chat")

@@ -33,6 +33,7 @@ function RegistroContent() {
 
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [error, setError] = useState("")
+  const [fieldErrors, setFieldErrors] = useState({ nombre: "", password: "", confirmPassword: "" })
 
   // Validar token al cargar la página
   useEffect(() => {
@@ -71,21 +72,13 @@ function RegistroContent() {
     e.preventDefault()
     setError("")
 
-    // Validaciones
-    if (!formData.nombre.trim()) {
-      setError("Por favor ingresa tu nombre completo")
-      return
-    }
-
-    if (formData.password.length < 6) {
-      setError("La contraseña debe tener al menos 6 caracteres")
-      return
-    }
-
-    if (formData.password !== formData.confirmPassword) {
-      setError("Las contraseñas no coinciden")
-      return
-    }
+    // Validaciones por campo
+    const errors = { nombre: "", password: "", confirmPassword: "" }
+    if (!formData.nombre.trim()) errors.nombre = "El nombre es obligatorio"
+    if (formData.password.length < 6) errors.password = "Mínimo 6 caracteres"
+    if (formData.password !== formData.confirmPassword) errors.confirmPassword = "Las contraseñas no coinciden"
+    setFieldErrors(errors)
+    if (errors.nombre || errors.password || errors.confirmPassword) return
 
     setIsSubmitting(true)
 
@@ -147,7 +140,7 @@ function RegistroContent() {
               <p className="text-slate-600">{tokenError}</p>
               <Button
                 onClick={() => router.push("/")}
-                className="bg-slate-600 hover:bg-slate-700 text-white"
+                className=""
               >
                 Volver al inicio
               </Button>
@@ -172,7 +165,7 @@ function RegistroContent() {
         {/* Left Side - Image */}
         <div className="flex-[2] relative hidden lg:block">
           <Image
-            src="https://hebbkx1anhila5yf.public.blob.vercel-storage.com/design-mode-images/6384f89ad74aa4692d87f17fee6c26c3-bDPRxXCc1VSHTd71Mn5g4e4WTjSttb.jpg"
+            src="/images/valparaiso.jpg"
             alt="Vista de Valparaíso"
             fill
             className="object-cover"
@@ -217,10 +210,11 @@ function RegistroContent() {
                   placeholder="Ej: Juan Pérez González"
                   className="h-12 border-slate-400 rounded-lg"
                   value={formData.nombre}
-                  onChange={(e) => setFormData({ ...formData, nombre: e.target.value })}
-                  required
+                  onChange={(e) => { setFormData({ ...formData, nombre: e.target.value }); setFieldErrors(prev => ({ ...prev, nombre: "" })) }}
+                  aria-invalid={!!fieldErrors.nombre}
                   disabled={isSubmitting}
                 />
+                {fieldErrors.nombre && <p className="text-sm text-destructive">{fieldErrors.nombre}</p>}
               </div>
 
               <div className="space-y-2">
@@ -233,10 +227,11 @@ function RegistroContent() {
                   placeholder="Mínimo 6 caracteres"
                   className="h-12 border-slate-400 rounded-lg"
                   value={formData.password}
-                  onChange={(e) => setFormData({ ...formData, password: e.target.value })}
-                  required
+                  onChange={(e) => { setFormData({ ...formData, password: e.target.value }); setFieldErrors(prev => ({ ...prev, password: "" })) }}
+                  aria-invalid={!!fieldErrors.password}
                   disabled={isSubmitting}
                 />
+                {fieldErrors.password && <p className="text-sm text-destructive">{fieldErrors.password}</p>}
               </div>
 
               <div className="space-y-2">
@@ -249,16 +244,17 @@ function RegistroContent() {
                   placeholder="Repite tu contraseña"
                   className="h-12 border-slate-400 rounded-lg"
                   value={formData.confirmPassword}
-                  onChange={(e) => setFormData({ ...formData, confirmPassword: e.target.value })}
-                  required
+                  onChange={(e) => { setFormData({ ...formData, confirmPassword: e.target.value }); setFieldErrors(prev => ({ ...prev, confirmPassword: "" })) }}
+                  aria-invalid={!!fieldErrors.confirmPassword}
                   disabled={isSubmitting}
                 />
+                {fieldErrors.confirmPassword && <p className="text-sm text-destructive">{fieldErrors.confirmPassword}</p>}
               </div>
 
               <div className="pt-4">
                 <Button
                   type="submit"
-                  className="w-full h-12 bg-slate-600 hover:bg-slate-700 text-white font-medium rounded-lg disabled:opacity-50"
+                  className="w-full h-12 font-medium rounded-lg disabled:opacity-50"
                   disabled={isSubmitting}
                 >
                   {isSubmitting ? (

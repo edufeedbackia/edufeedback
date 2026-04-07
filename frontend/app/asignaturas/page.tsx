@@ -10,6 +10,9 @@ import { X, HelpCircle } from "lucide-react"
 import { config } from "@/lib/config"
 import { useToast } from "@/components/toast"
 import { useAutoTutorial } from "@/lib/hooks/use-auto-tutorial"
+import { AsignaturasGridSkeleton } from "@/components/loading-skeletons"
+import { EmptyState } from "@/components/empty-state"
+import { BookOpen } from "lucide-react"
 
 interface Asignatura {
   id: number
@@ -163,7 +166,7 @@ export default function AsignaturasPage() {
           <Button
             id="crear-asignatura-btn"
             onClick={() => setShowModal(true)}
-            className="bg-slate-600 hover:bg-slate-700 text-white px-6 py-3 rounded-lg font-medium"
+            className="px-6 py-3 rounded-lg font-medium"
           >
             Crear Asignatura
           </Button>
@@ -171,13 +174,14 @@ export default function AsignaturasPage() {
 
         {/* Asignaturas Grid */}
         {isLoading ? (
-          <div className="flex justify-center items-center py-20">
-            <p className="text-slate-600 text-lg">Cargando asignaturas...</p>
-          </div>
+          <AsignaturasGridSkeleton />
         ) : asignaturas.length === 0 ? (
-          <div className="flex justify-center items-center py-20">
-            <p className="text-slate-600 text-lg">No tienes asignaturas asignadas</p>
-          </div>
+          <EmptyState
+            icon={BookOpen}
+            title="No tienes asignaturas"
+            description="Crea tu primera asignatura para comenzar a gestionar evaluaciones y estudiantes."
+            action={{ label: "Crear Asignatura", onClick: () => setShowModal(true) }}
+          />
         ) : (
           <div id="asignaturas-grid" className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
             {asignaturas.map((asignatura) => (
@@ -312,7 +316,7 @@ export default function AsignaturasPage() {
                 </Button>
                 <Button
                   onClick={handleCreateAsignatura}
-                  className="px-8 py-2 bg-slate-600 hover:bg-slate-700 text-white"
+                  className="px-8 py-2"
                 >
                   Crear
                 </Button>

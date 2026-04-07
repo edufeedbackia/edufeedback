@@ -48,7 +48,7 @@ export function ConfirmDialog({
     },
     info: {
       icon: <CheckCircle className="w-12 h-12 text-blue-500" />,
-      confirmButton: 'bg-blue-600 hover:bg-blue-700 text-white',
+      confirmButton: 'bg-primary hover:opacity-90 text-primary-foreground',
       border: 'border-blue-200'
     }
   }

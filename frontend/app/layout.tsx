@@ -5,6 +5,9 @@ import { Analytics } from '@vercel/analytics/next'
 import { ToastProvider } from '@/components/toast'
 import { TutorialProvider } from '@/components/tutorial-provider'
 import { TutorialButton } from '@/components/tutorial-button'
+import { ThemeProvider } from '@/components/theme-provider'
+import { Toaster } from '@/components/ui/sonner'
+import { PageTransition } from '@/components/page-transition'
 import './globals.css'
 
 export const metadata: Metadata = {
@@ -19,15 +22,20 @@ export default function RootLayout({
   children: React.ReactNode
 }>) {
   return (
-    <html lang="en">
+    <html lang="en" suppressHydrationWarning>
       <body className={`font-sans ${GeistSans.variable} ${GeistMono.variable}`}>
-        <TutorialProvider>
-          <ToastProvider>
-            {children}
-          </ToastProvider>
-          <TutorialButton />
-        </TutorialProvider>
-        <Analytics />
+        <ThemeProvider attribute="class" defaultTheme="light" enableSystem>
+          <TutorialProvider>
+            <ToastProvider>
+              <PageTransition>
+                {children}
+              </PageTransition>
+            </ToastProvider>
+            <TutorialButton />
+          </TutorialProvider>
+          <Toaster richColors />
+          <Analytics />
+        </ThemeProvider>
       </body>
     </html>
   )

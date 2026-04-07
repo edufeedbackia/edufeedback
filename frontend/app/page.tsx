@@ -14,9 +14,16 @@ export default function LoginPage() {
   const [password, setPassword] = useState("")
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState("")
+  const [fieldErrors, setFieldErrors] = useState({ email: "", password: "" })
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
+    const errors = { email: "", password: "" }
+    if (!email) errors.email = "El correo es obligatorio"
+    if (!password) errors.password = "La contraseña es obligatoria"
+    setFieldErrors(errors)
+    if (errors.email || errors.password) return
+
     setIsLoading(true)
     setError("")
 
@@ -64,7 +71,7 @@ export default function LoginPage() {
         {/* Left Side - Image */}
         <div className="flex-[2] relative">
           <Image
-            src="https://hebbkx1anhila5yf.public.blob.vercel-storage.com/design-mode-images/6384f89ad74aa4692d87f17fee6c26c3-bDPRxXCc1VSHTd71Mn5g4e4WTjSttb.jpg"
+            src="/images/valparaiso.jpg"
             alt="Vista de Valparaíso"
             fill
             className="object-cover"
@@ -99,10 +106,11 @@ export default function LoginPage() {
                   placeholder="Ingrese su correo"
                   className="h-12 border-slate-400 rounded-lg text-slate-600 placeholder:text-slate-400"
                   value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  required
+                  onChange={(e) => { setEmail(e.target.value); setFieldErrors(prev => ({ ...prev, email: "" })) }}
+                  aria-invalid={!!fieldErrors.email}
                   disabled={isLoading}
                 />
+                {fieldErrors.email && <p className="text-sm text-destructive">{fieldErrors.email}</p>}
               </div>
 
               <div className="space-y-2">
@@ -115,16 +123,17 @@ export default function LoginPage() {
                   placeholder="********"
                   className="h-12 border-slate-400 rounded-lg text-slate-600 placeholder:text-slate-400"
                   value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  required
+                  onChange={(e) => { setPassword(e.target.value); setFieldErrors(prev => ({ ...prev, password: "" })) }}
+                  aria-invalid={!!fieldErrors.password}
                   disabled={isLoading}
                 />
+                {fieldErrors.password && <p className="text-sm text-destructive">{fieldErrors.password}</p>}
               </div>
 
               <div className="pt-4">
                 <Button
                   type="submit"
-                  className="w-full h-12 bg-slate-600 hover:bg-slate-700 text-white font-medium rounded-lg disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="w-full h-12 font-medium rounded-lg disabled:opacity-50 disabled:cursor-not-allowed"
                   disabled={isLoading}
                 >
                   {isLoading ? "Iniciando sesión..." : "Iniciar Sesión"}

@@ -127,7 +127,7 @@ export default function ReporteGlobalPage({
         <div className="flex-1 p-6">
           <div className="max-w-6xl mx-auto">
             <div className="flex items-center gap-4 mb-6">
-              <Button onClick={handleBack} variant="ghost" className="p-2 hover:bg-slate-100">
+              <Button onClick={handleBack} variant="outline" className="p-2 text-foreground border-border hover:bg-accent">
                 <ArrowLeft className="w-5 h-5" />
               </Button>
               <h1 className="text-3xl font-bold text-slate-700">Reporte Global del Curso</h1>
@@ -149,7 +149,7 @@ export default function ReporteGlobalPage({
         <div className="max-w-6xl mx-auto">
           {/* Header */}
           <div className="flex items-center gap-4 mb-6">
-            <Button onClick={handleBack} variant="ghost" className="p-2 hover:bg-slate-100">
+            <Button onClick={handleBack} variant="outline" className="p-2 text-foreground border-border hover:bg-accent">
               <ArrowLeft className="w-5 h-5" />
             </Button>
             <div className="flex-1">

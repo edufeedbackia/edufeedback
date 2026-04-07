@@ -175,7 +175,7 @@ export default function ReporteEstudiantePage({
         <div className="mb-6">
           <button
             onClick={() => router.back()}
-            className="text-blue-600 hover:text-blue-700 mb-4 inline-flex items-center"
+            className="text-primary hover:opacity-75 mb-4 inline-flex items-center font-medium"
           >
             <ArrowLeft className="h-4 w-4 mr-2" />
             Volver
@@ -257,7 +257,7 @@ export default function ReporteEstudiantePage({
                       {/* Encabezado de la pregunta */}
                       <div className="flex items-center justify-between mb-3">
                         <div className="flex items-center gap-2">
-                          <span className={`inline-block ${esCaso ? 'bg-purple-600' : 'bg-blue-600'} text-white px-3 py-1 rounded-full text-sm font-semibold`}>
+                          <span className={`inline-block ${esCaso ? 'bg-purple-600' : 'bg-primary'} text-white px-3 py-1 rounded-full text-sm font-semibold`}>
                             {etiqueta}
                           </span>
                           {detalleCorreccion && detalleCorreccion.puntaje_parcial !== undefined && detalleCorreccion.puntaje_maximo !== undefined && (
@@ -463,7 +463,7 @@ export default function ReporteEstudiantePage({
         <div className="flex justify-center mt-8">
           <Button
             onClick={() => router.back()}
-            className="px-8 py-3 bg-blue-600 text-white hover:bg-blue-700"
+            className="px-8 py-3"
           >
             Volver a la Evaluación
           </Button>

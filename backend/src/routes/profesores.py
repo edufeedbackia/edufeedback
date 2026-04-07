@@ -66,6 +66,17 @@ def eliminar_profesor(profesor_id: int):
         if cursor.rowcount == 0:
             raise HTTPException(status_code=404, detail="Profesor no encontrado")
 
+@router.get("/por-correo/{email}", response_model=ProfesorResponse)
+def obtener_profesor_por_correo(email: str):
+    """Obtener un profesor por su email."""
+    with get_db() as conn:
+        cursor = conn.cursor()
+        cursor.execute("SELECT * FROM profesor WHERE correo = %s", (email.lower(),))
+        row = cursor.fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="Profesor no encontrado")
+        return dict(row)
+
 @router.get("/{profesor_id}/asignaturas")
 def obtener_asignaturas_profesor(profesor_id: int):
     """Obtener las asignaturas de un profesor."""

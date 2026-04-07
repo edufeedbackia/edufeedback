@@ -23,6 +23,10 @@ SENDGRID_FROM_EMAIL = os.getenv("SENDGRID_FROM_EMAIL", "noreply@example.com")
 SENDGRID_FROM_NAME = os.getenv("SENDGRID_FROM_NAME", "Sistema Valparaíso")
 FRONTEND_URL = os.getenv("FRONTEND_URL", "http://localhost:3000")
 
+# Google Drive Configuration
+GOOGLE_DRIVE_SERVICE_ACCOUNT_JSON = os.getenv("GOOGLE_DRIVE_SERVICE_ACCOUNT_JSON")
+GOOGLE_DRIVE_ROOT_FOLDER_ID = os.getenv("GOOGLE_DRIVE_ROOT_FOLDER_ID")
+
 # Validar que las variables críticas estén configuradas
 def validate_settings():
     """Valida que las variables de entorno críticas estén configuradas."""

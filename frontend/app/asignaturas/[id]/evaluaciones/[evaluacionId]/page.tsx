@@ -527,7 +527,7 @@ export default function EvaluacionDetailPage() {
       <div className="flex-1 p-6">
         <div className="max-w-6xl mx-auto">
           <div className="flex items-center gap-4 mb-6">
-            <Button onClick={handleBack} variant="ghost" className="p-2 hover:bg-slate-100">
+            <Button onClick={handleBack} variant="outline" className="p-2 text-foreground border-border hover:bg-accent">
               <ArrowLeft className="w-5 h-5" />
             </Button>
             <h1 className="text-3xl font-bold text-slate-700">
@@ -651,7 +651,6 @@ export default function EvaluacionDetailPage() {
               </Button>
               <Button
                 onClick={handleEditarPauta}
-                className="bg-blue-600 hover:bg-blue-700 text-white"
               >
                 📝 Editar Pauta de Corrección
               </Button>
@@ -659,7 +658,7 @@ export default function EvaluacionDetailPage() {
           </div>
 
           <div className="bg-white rounded-lg shadow-sm overflow-hidden">
-            <div className="bg-slate-600 text-white px-6 py-4">
+            <div className="bg-primary text-primary-foreground px-6 py-4">
               <div className="grid grid-cols-3 gap-4">
                 <div className="font-medium">Nombre de Alumno(a)</div>
                 <div className="font-medium text-center">Nota</div>
@@ -735,7 +734,7 @@ export default function EvaluacionDetailPage() {
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
           <div className="bg-white rounded-lg shadow-xl max-w-5xl w-full max-h-[90vh] overflow-hidden flex flex-col">
             {/* Header del modal */}
-            <div className="bg-blue-600 text-white px-6 py-4 flex justify-between items-center">
+            <div className="bg-primary text-primary-foreground px-6 py-4 flex justify-between items-center">
               <h2 className="text-xl font-bold">Editar Pauta de Corrección</h2>
               <button
                 onClick={handleCerrarModal}
@@ -806,7 +805,6 @@ export default function EvaluacionDetailPage() {
               </Button>
               <Button
                 onClick={handleGuardarRespuestas}
-                className="bg-blue-600 hover:bg-blue-700 text-white"
                 disabled={isSaving}
               >
                 {isSaving ? "Guardando..." : "Guardar Cambios"}
