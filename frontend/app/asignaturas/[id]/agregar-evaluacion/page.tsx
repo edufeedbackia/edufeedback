@@ -333,8 +333,9 @@ export default function AgregarEvaluacionPage() {
       const data = await response.json()
       console.log("Respuesta de n8n:", data)
 
-      // Extraer la respuesta del asistente - n8n chatTrigger devuelve el output en diferentes formatos
-      const assistantMessage = data.output || data.response || data.text || data.message || JSON.stringify(data)
+      // Extraer la respuesta del asistente - n8n puede devolver array o objeto
+      const d = Array.isArray(data) ? data[0] : data
+      const assistantMessage = d.output || d.response || d.text || d.message || JSON.stringify(d)
 
       setMessages((prev) => [...prev, { role: "assistant", content: assistantMessage }])
 
@@ -468,7 +469,8 @@ Genera el JSON ahora:`,
       }
 
       const data = await response.json()
-      let jsonText = data.output || data.response || data.text || data.message || ""
+      const d2 = Array.isArray(data) ? data[0] : data
+      let jsonText = d2.output || d2.response || d2.text || d2.message || ""
 
       console.log("Respuesta del chatbot:", jsonText)
 
