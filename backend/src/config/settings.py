@@ -17,10 +17,10 @@ DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./database.db")
 HOST = os.getenv("HOST", "0.0.0.0")
 PORT = int(os.getenv("PORT", "8000"))
 
-# SendGrid Email Configuration
-SENDGRID_API_KEY = os.getenv("SENDGRID_API_KEY")
-SENDGRID_FROM_EMAIL = os.getenv("SENDGRID_FROM_EMAIL", "noreply@example.com")
-SENDGRID_FROM_NAME = os.getenv("SENDGRID_FROM_NAME", "Sistema Valparaíso")
+# Resend Email Configuration
+RESEND_API_KEY = os.getenv("RESEND_API_KEY")
+RESEND_FROM_EMAIL = os.getenv("RESEND_FROM_EMAIL", "onboarding@resend.dev")
+RESEND_FROM_NAME = os.getenv("RESEND_FROM_NAME", "Sistema Valparaíso")
 FRONTEND_URL = os.getenv("FRONTEND_URL", "http://localhost:3000")
 
 # Google Drive Configuration
@@ -47,10 +47,10 @@ def validate_settings():
             "Por favor, copia .env.example a .env y configura tu API key."
         )
 
-    if not SENDGRID_API_KEY:
+    if not RESEND_API_KEY:
         raise ValueError(
-            "SENDGRID_API_KEY no está configurada. "
-            "Por favor, configura tu API key de SendGrid en .env"
+            "RESEND_API_KEY no está configurada. "
+            "Por favor, configura tu API key de Resend en .env"
         )
 
 # Ejecutar validación al importar (solo en producción, comentar en desarrollo si es necesario)
