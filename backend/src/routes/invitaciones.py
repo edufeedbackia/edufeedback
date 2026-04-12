@@ -6,10 +6,8 @@ from fastapi import APIRouter, HTTPException, status
 from typing import List
 from ..models.schemas import InvitacionCreate, InvitacionResponse, InvitacionesListResponse
 from ..config.database import get_db
-from ..services.email_service import enviar_invitaciones_masivas, enviar_invitacion_asignatura
-import uuid
-import re
-import psycopg2.errors
+from ..services.invitacion_service import procesar_correos_alumnos, enviar_emails_invitaciones
+from ..services.email_service import enviar_invitacion_asignatura
 
 router = APIRouter(prefix="/invitaciones", tags=["invitaciones"])
 
@@ -25,126 +23,33 @@ def enviar_invitaciones(invitacion: InvitacionCreate, profesor_email: str):
         cursor = conn.cursor()
 
         try:
-            # Validar que la asignatura existe
             cursor.execute("SELECT id, nombre FROM asignatura WHERE id = %s", (invitacion.asignatura_id,))
             asignatura = cursor.fetchone()
-
             if not asignatura:
                 raise HTTPException(status_code=404, detail="Asignatura no encontrada")
 
             asignatura_nombre = asignatura['nombre']
-
-            # Procesar correos
             correos_raw = [c.strip() for c in invitacion.correos.split(',') if c.strip()]
-            email_regex = r'^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$'
 
-            alumnos_matriculados = []
-            invitaciones_creadas = []
-            correos_invalidos = []
-
-            for correo in correos_raw:
-                # Normalizar a minúsculas
-                correo = correo.lower()
-
-                # Validar formato
-                if not re.match(email_regex, correo):
-                    correos_invalidos.append(f"{correo} (formato inválido)")
-                    continue
-
-                # Verificar si el alumno ya existe
-                cursor.execute("SELECT id, nombre FROM alumno WHERE correo = %s", (correo,))
-                alumno = cursor.fetchone()
-
-                if alumno:
-                    # Alumno existe: matricular directamente
-                    try:
-                        cursor.execute(
-                            "INSERT INTO alumno_asignatura (alumno_id, asignatura_id) VALUES (%s, %s)",
-                            (alumno['id'], invitacion.asignatura_id)
-                        )
-                        alumnos_matriculados.append({
-                            "correo": correo,
-                            "nombre": alumno['nombre']
-                        })
-                    except psycopg2.errors.UniqueViolation:
-                        # Ya está matriculado en esta asignatura
-                        correos_invalidos.append(f"{correo} (ya matriculado)")
-                    except Exception as e:
-                        # Otro error (FK violation, constraint, etc.)
-                        correos_invalidos.append(f"{correo} (error al matricular: {str(e)})")
-                else:
-                    # Alumno no existe: crear invitación pendiente
-                    try:
-                        # Verificar si ya hay una invitación pendiente
-                        cursor.execute(
-                            "SELECT id, usado FROM invitaciones_pendientes WHERE correo = %s AND asignatura_id = %s",
-                            (correo, invitacion.asignatura_id)
-                        )
-                        invitacion_existente = cursor.fetchone()
-
-                        if invitacion_existente:
-                            if invitacion_existente['usado']:
-                                correos_invalidos.append(f"{correo} (invitación ya usada)")
-                            else:
-                                correos_invalidos.append(f"{correo} (invitación pendiente existente)")
-                            continue
-
-                        # Generar token único
-                        token = str(uuid.uuid4())
-
-                        # Crear invitación
-                        cursor.execute(
-                            """INSERT INTO invitaciones_pendientes
-                               (correo, asignatura_id, token, invitado_por)
-                               VALUES (%s, %s, %s, %s) RETURNING id""",
-                            (correo, invitacion.asignatura_id, token, profesor_email)
-                        )
-
-                        invitacion_id = cursor.fetchone()['id']
-                        invitaciones_creadas.append({
-                            "correo": correo,
-                            "token": token,
-                            "invitacion_id": invitacion_id
-                        })
-                    except psycopg2.errors.UniqueViolation:
-                        # Este error no debería ocurrir ya que verificamos antes, pero por seguridad
-                        correos_invalidos.append(f"{correo} (invitación duplicada)")
-                    except Exception as e:
-                        correos_invalidos.append(f"{correo} (error al crear invitación: {str(e)})")
-
+            resultado = procesar_correos_alumnos(correos_raw, invitacion.asignatura_id, profesor_email, cursor)
             conn.commit()
 
-            # Enviar correos electrónicos a invitaciones creadas
-            emails_enviados = {
-                "exitosos": 0,
-                "fallidos": 0,
-                "detalles": []
-            }
-
-            if invitaciones_creadas:
-                resultado_envio = enviar_invitaciones_masivas(
-                    invitaciones=invitaciones_creadas,
+            if resultado['invitaciones_creadas']:
+                enviar_emails_invitaciones(
+                    resultado['invitaciones_creadas'],
                     asignatura_nombre=asignatura_nombre,
-                    profesor_nombre=profesor_email.split('@')[0]  # Usar email como nombre si no hay nombre
+                    profesor_nombre=profesor_email.split('@')[0]
                 )
-
-                emails_enviados = {
-                    "exitosos": resultado_envio['exitosos'],
-                    "fallidos": resultado_envio['fallidos'],
-                    "detalles_exitosos": resultado_envio['detalles_exitosos'],
-                    "detalles_fallidos": resultado_envio['detalles_fallidos']
-                }
 
             return {
                 "success": True,
                 "asignatura_nombre": asignatura_nombre,
-                "alumnos_matriculados": len(alumnos_matriculados),
-                "invitaciones_creadas": len(invitaciones_creadas),
-                "correos_invalidos": correos_invalidos,
-                "detalles_matriculados": alumnos_matriculados,
-                "detalles_invitaciones": invitaciones_creadas,
-                "emails_enviados": emails_enviados,
-                "mensaje": f"Procesado: {len(alumnos_matriculados)} matriculados, {len(invitaciones_creadas)} invitaciones creadas, {emails_enviados['exitosos']} correos enviados"
+                "alumnos_matriculados": len(resultado['alumnos_matriculados']),
+                "invitaciones_creadas": len(resultado['invitaciones_creadas']),
+                "correos_invalidos": resultado['correos_invalidos'],
+                "detalles_matriculados": resultado['alumnos_matriculados'],
+                "detalles_invitaciones": resultado['invitaciones_creadas'],
+                "mensaje": f"Procesado: {len(resultado['alumnos_matriculados'])} matriculados, {len(resultado['invitaciones_creadas'])} invitaciones creadas"
             }
 
         except HTTPException:

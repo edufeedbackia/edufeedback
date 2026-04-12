@@ -2,10 +2,8 @@ from fastapi import APIRouter, HTTPException, status
 from typing import List
 from ..models.schemas import AsignaturaCreate, AsignaturaCreateComplete, AsignaturaResponse, ProfesorAsignaturaCreate, AlumnoAsignaturaCreate
 from ..config.database import get_db
-from ..services.email_service import enviar_invitacion_asignatura
 from ..services import google_drive_service, pinecone_indexer
-import re
-import uuid
+from ..services.invitacion_service import procesar_correos_alumnos, enviar_emails_invitaciones
 
 router = APIRouter(prefix="/asignaturas", tags=["asignaturas"])
 
@@ -64,93 +62,36 @@ def crear_asignatura_completa(asignatura: AsignaturaCreateComplete, profesor_ema
                 (profesor_id, asignatura_id)
             )
 
-            # 4. Procesar correos de alumnos (matricular existentes o crear invitaciones)
-            alumnos_matriculados = []
-            invitaciones_creadas = []
-            correos_invalidos = []
-
+            # 4. Procesar correos de alumnos
+            resultado = {"alumnos_matriculados": [], "invitaciones_creadas": [], "correos_invalidos": []}
             if asignatura.correos_alumnos:
-                # Limpiar y separar correos
                 correos_raw = [c.strip() for c in asignatura.correos_alumnos.split(',') if c.strip()]
-
-                # Validar formato de email
-                email_regex = r'^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$'
-
-                for correo in correos_raw:
-                    # Normalizar a minúsculas
-                    correo = correo.lower()
-
-                    if not re.match(email_regex, correo):
-                        correos_invalidos.append(f"{correo} (formato inválido)")
-                        continue
-
-                    # Verificar si el alumno existe en la BD
-                    cursor.execute("SELECT id, nombre FROM alumno WHERE correo = %s", (correo,))
-                    alumno = cursor.fetchone()
-
-                    if alumno:
-                        # Alumno existe: matricular directamente
-                        try:
-                            cursor.execute(
-                                "INSERT INTO alumno_asignatura (alumno_id, asignatura_id) VALUES (%s, %s)",
-                                (alumno['id'], asignatura_id)
-                            )
-                            alumnos_matriculados.append({
-                                "correo": correo,
-                                "nombre": alumno['nombre']
-                            })
-                        except Exception:
-                            # Ya matriculado
-                            correos_invalidos.append(f"{correo} (ya matriculado)")
-                    else:
-                        # Alumno no existe: crear invitación pendiente
-                        try:
-                            # Generar token único
-                            token = str(uuid.uuid4())
-
-                            cursor.execute(
-                                """INSERT INTO invitaciones_pendientes
-                                   (correo, asignatura_id, token, invitado_por)
-                                   VALUES (%s, %s, %s, %s) RETURNING id""",
-                                (correo, asignatura_id, token, profesor_email)
-                            )
-
-                            invitacion_id = cursor.fetchone()['id']
-                            invitaciones_creadas.append({
-                                "correo": correo,
-                                "token": token
-                            })
-                        except Exception as e:
-                            correos_invalidos.append(f"{correo} (error: {str(e)})")
+                resultado = procesar_correos_alumnos(correos_raw, asignatura_id, profesor_email, cursor)
 
             # 5. Commit antes de enviar emails
             conn.commit()
 
-            # 6. Enviar invitaciones por correo (fuera de la transacción)
-            for invitacion in invitaciones_creadas:
-                try:
-                    enviar_invitacion_asignatura(
-                        correo=invitacion['correo'],
-                        token=invitacion['token'],
-                        asignatura_nombre=asignatura.nombre,
-                        profesor_nombre=profesor_nombre
-                    )
-                except Exception as e:
-                    print(f"⚠ No se pudo enviar email a {invitacion['correo']}: {str(e)}")
+            # 6. Enviar invitaciones por correo
+            if resultado['invitaciones_creadas']:
+                enviar_emails_invitaciones(
+                    resultado['invitaciones_creadas'],
+                    asignatura_nombre=asignatura.nombre,
+                    profesor_nombre=profesor_nombre
+                )
 
-            # 8. Obtener la asignatura creada
+            # 7. Obtener la asignatura creada
             cursor.execute("SELECT * FROM asignatura WHERE id = %s", (asignatura_id,))
             asignatura_creada = dict(cursor.fetchone())
 
             return {
                 "success": True,
                 "asignatura": asignatura_creada,
-                "alumnos_matriculados": len(alumnos_matriculados),
-                "invitaciones_creadas": len(invitaciones_creadas),
-                "correos_invalidos": correos_invalidos,
-                "detalles_matriculados": alumnos_matriculados,
-                "detalles_invitaciones": invitaciones_creadas,
-                "mensaje": f"Asignatura creada. {len(alumnos_matriculados)} alumnos matriculados, {len(invitaciones_creadas)} invitaciones creadas."
+                "alumnos_matriculados": len(resultado['alumnos_matriculados']),
+                "invitaciones_creadas": len(resultado['invitaciones_creadas']),
+                "correos_invalidos": resultado['correos_invalidos'],
+                "detalles_matriculados": resultado['alumnos_matriculados'],
+                "detalles_invitaciones": resultado['invitaciones_creadas'],
+                "mensaje": f"Asignatura creada. {len(resultado['alumnos_matriculados'])} alumnos matriculados, {len(resultado['invitaciones_creadas'])} invitaciones creadas."
             }
 
         except HTTPException:
