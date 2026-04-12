@@ -17,10 +17,10 @@ DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./database.db")
 HOST = os.getenv("HOST", "0.0.0.0")
 PORT = int(os.getenv("PORT", "8000"))
 
-# Resend Email Configuration
-RESEND_API_KEY = os.getenv("RESEND_API_KEY")
-RESEND_FROM_EMAIL = os.getenv("RESEND_FROM_EMAIL", "onboarding@resend.dev")
-RESEND_FROM_NAME = os.getenv("RESEND_FROM_NAME", "Sistema Valparaíso")
+# Gmail SMTP Configuration
+GMAIL_USER = os.getenv("GMAIL_USER", "")
+GMAIL_APP_PASSWORD = os.getenv("GMAIL_APP_PASSWORD", "")
+EMAIL_FROM_NAME = os.getenv("EMAIL_FROM_NAME", "Sistema Valparaíso")
 FRONTEND_URL = os.getenv("FRONTEND_URL", "http://localhost:3000")
 
 # Google Drive Configuration
@@ -47,10 +47,9 @@ def validate_settings():
             "Por favor, copia .env.example a .env y configura tu API key."
         )
 
-    if not RESEND_API_KEY:
+    if not GMAIL_USER or not GMAIL_APP_PASSWORD:
         raise ValueError(
-            "RESEND_API_KEY no está configurada. "
-            "Por favor, configura tu API key de Resend en .env"
+            "GMAIL_USER y GMAIL_APP_PASSWORD no están configuradas."
         )
 
 # Ejecutar validación al importar (solo en producción, comentar en desarrollo si es necesario)

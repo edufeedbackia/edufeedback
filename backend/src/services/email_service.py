@@ -1,16 +1,15 @@
 """
-Servicio para envío de correos electrónicos usando Resend.
+Servicio para envío de correos electrónicos usando Gmail SMTP.
 """
-from typing import List, Dict
+import smtplib
 import logging
-import resend
+from email.mime.multipart import MIMEMultipart
+from email.mime.text import MIMEText
+from typing import List, Dict
 from pathlib import Path
 from ..config import settings
 
 logger = logging.getLogger(__name__)
-
-if settings.RESEND_API_KEY:
-    resend.api_key = settings.RESEND_API_KEY
 
 
 def cargar_template(nombre_template: str, variables: dict) -> str:
@@ -34,28 +33,27 @@ def _enviar_email(
     destinatario: str,
     asunto: str,
     html_content: str,
-    from_email: str = None,
-    from_name: str = None
 ) -> dict:
-    if not settings.RESEND_API_KEY:
-        logger.error("Resend no está configurado. Falta RESEND_API_KEY")
-        return {"success": False, "error": "Resend no está configurado"}
+    if not settings.GMAIL_USER or not settings.GMAIL_APP_PASSWORD:
+        logger.error("Gmail SMTP no está configurado. Faltan GMAIL_USER o GMAIL_APP_PASSWORD")
+        return {"success": False, "error": "Gmail SMTP no está configurado"}
 
     try:
-        from_addr = from_email or settings.RESEND_FROM_EMAIL
-        name = from_name or settings.RESEND_FROM_NAME
-        from_field = f"{name} <{from_addr}>"
+        msg = MIMEMultipart("alternative")
+        msg["Subject"] = asunto
+        msg["From"] = f"{settings.EMAIL_FROM_NAME} <{settings.GMAIL_USER}>"
+        msg["To"] = destinatario
 
-        response = resend.Emails.send({
-            "from": from_field,
-            "to": [destinatario],
-            "subject": asunto,
-            "html": html_content,
-        })
+        msg.attach(MIMEText(html_content, "html", "utf-8"))
 
-        email_id = response.get("id", "")
-        logger.info(f"✓ Email enviado a {destinatario} - ID: {email_id}")
-        return {"success": True, "email_id": email_id}
+        with smtplib.SMTP("smtp.gmail.com", 587) as server:
+            server.ehlo()
+            server.starttls()
+            server.login(settings.GMAIL_USER, settings.GMAIL_APP_PASSWORD)
+            server.sendmail(settings.GMAIL_USER, destinatario, msg.as_string())
+
+        logger.info(f"✓ Email enviado a {destinatario}")
+        return {"success": True, "email_id": f"{settings.GMAIL_USER}->{destinatario}"}
 
     except Exception as e:
         logger.error(f"✗ Error al enviar email a {destinatario}: {str(e)}")
