@@ -1,15 +1,29 @@
 """
-Servicio para envío de correos electrónicos usando Gmail SMTP.
+Servicio para envío de correos electrónicos usando Gmail API.
 """
-import smtplib
+import base64
 import logging
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 from typing import List, Dict
 from pathlib import Path
+from google.oauth2.credentials import Credentials
+from googleapiclient.discovery import build
 from ..config import settings
 
 logger = logging.getLogger(__name__)
+
+
+def _get_gmail_service():
+    creds = Credentials(
+        token=None,
+        refresh_token=settings.GOOGLE_OAUTH_REFRESH_TOKEN,
+        client_id=settings.GOOGLE_OAUTH_CLIENT_ID,
+        client_secret=settings.GOOGLE_OAUTH_CLIENT_SECRET,
+        token_uri="https://oauth2.googleapis.com/token",
+        scopes=["https://www.googleapis.com/auth/gmail.send"]
+    )
+    return build("gmail", "v1", credentials=creds)
 
 
 def cargar_template(nombre_template: str, variables: dict) -> str:
@@ -34,26 +48,23 @@ def _enviar_email(
     asunto: str,
     html_content: str,
 ) -> dict:
-    if not settings.GMAIL_USER or not settings.GMAIL_APP_PASSWORD:
-        logger.error("Gmail SMTP no está configurado. Faltan GMAIL_USER o GMAIL_APP_PASSWORD")
-        return {"success": False, "error": "Gmail SMTP no está configurado"}
+    if not settings.GOOGLE_OAUTH_CLIENT_ID or not settings.GOOGLE_OAUTH_REFRESH_TOKEN:
+        logger.error("Gmail API no está configurado")
+        return {"success": False, "error": "Gmail API no está configurado"}
 
     try:
         msg = MIMEMultipart("alternative")
         msg["Subject"] = asunto
-        msg["From"] = f"{settings.EMAIL_FROM_NAME} <{settings.GMAIL_USER}>"
+        msg["From"] = f"{settings.EMAIL_FROM_NAME} <{settings.GMAIL_FROM}>"
         msg["To"] = destinatario
-
         msg.attach(MIMEText(html_content, "html", "utf-8"))
 
-        with smtplib.SMTP("smtp.gmail.com", 587, timeout=15) as server:
-            server.ehlo()
-            server.starttls()
-            server.login(settings.GMAIL_USER, settings.GMAIL_APP_PASSWORD)
-            server.sendmail(settings.GMAIL_USER, destinatario, msg.as_string())
+        raw = base64.urlsafe_b64encode(msg.as_bytes()).decode()
+        service = _get_gmail_service()
+        result = service.users().messages().send(userId="me", body={"raw": raw}).execute()
 
-        logger.info(f"✓ Email enviado a {destinatario}")
-        return {"success": True, "email_id": f"{settings.GMAIL_USER}->{destinatario}"}
+        logger.info(f"✓ Email enviado a {destinatario} - ID: {result.get('id')}")
+        return {"success": True, "email_id": result.get("id")}
 
     except Exception as e:
         logger.error(f"✗ Error al enviar email a {destinatario}: {str(e)}")

@@ -17,9 +17,11 @@ DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///./database.db")
 HOST = os.getenv("HOST", "0.0.0.0")
 PORT = int(os.getenv("PORT", "8000"))
 
-# Gmail SMTP Configuration
-GMAIL_USER = os.getenv("GMAIL_USER", "")
-GMAIL_APP_PASSWORD = os.getenv("GMAIL_APP_PASSWORD", "")
+# Google OAuth / Gmail API Configuration
+GOOGLE_OAUTH_CLIENT_ID = os.getenv("GOOGLE_OAUTH_CLIENT_ID")
+GOOGLE_OAUTH_CLIENT_SECRET = os.getenv("GOOGLE_OAUTH_CLIENT_SECRET")
+GOOGLE_OAUTH_REFRESH_TOKEN = os.getenv("GOOGLE_OAUTH_REFRESH_TOKEN")
+GMAIL_FROM = os.getenv("GMAIL_FROM", "")
 EMAIL_FROM_NAME = os.getenv("EMAIL_FROM_NAME", "Sistema Valparaíso")
 FRONTEND_URL = os.getenv("FRONTEND_URL", "http://localhost:3000")
 
@@ -47,9 +49,9 @@ def validate_settings():
             "Por favor, copia .env.example a .env y configura tu API key."
         )
 
-    if not GMAIL_USER or not GMAIL_APP_PASSWORD:
+    if not GOOGLE_OAUTH_CLIENT_ID or not GOOGLE_OAUTH_REFRESH_TOKEN:
         raise ValueError(
-            "GMAIL_USER y GMAIL_APP_PASSWORD no están configuradas."
+            "GOOGLE_OAUTH_CLIENT_ID y GOOGLE_OAUTH_REFRESH_TOKEN no están configuradas."
         )
 
 # Ejecutar validación al importar (solo en producción, comentar en desarrollo si es necesario)
