@@ -8,7 +8,6 @@ import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { Header } from "@/components/header"
 import { X, HelpCircle } from "lucide-react"
-import { config } from "@/lib/config"
 import { useToast } from "@/components/toast"
 import { useAutoTutorial } from "@/lib/hooks/use-auto-tutorial"
 import { AsignaturasGridSkeleton } from "@/components/loading-skeletons"
@@ -102,8 +101,8 @@ export default function AsignaturasPage() {
         correos_alumnos: formData.alumnos,
       }
 
-      const response = await fetch(
-        `${config.apiUrl}/asignaturas/crear-completa?profesor_email=${encodeURIComponent(userEmail)}`,
+      const response = await apiFetch(
+        `/asignaturas/crear-completa?profesor_email=${encodeURIComponent(userEmail)}`,
         {
           method: "POST",
           headers: {
@@ -136,8 +135,8 @@ export default function AsignaturasPage() {
       // Recargar asignaturas
       const userEmailRefresh = localStorage.getItem("userEmail")
       if (userEmailRefresh) {
-        const refreshResponse = await fetch(
-          `${config.apiUrl}/profesores/email/${encodeURIComponent(userEmailRefresh)}/asignaturas`
+        const refreshResponse = await apiFetch(
+          `/profesores/email/${encodeURIComponent(userEmailRefresh)}/asignaturas`
         )
         if (refreshResponse.ok) {
           const data = await refreshResponse.json()

@@ -5,7 +5,6 @@ import { useState, useEffect } from "react"
 import { useRouter } from "next/navigation"
 import Header from "@/components/header"
 import MathRenderer from "@/components/math-renderer"
-import { config } from "@/lib/config"
 
 interface DetalleCorreccion {
   numero: number
@@ -94,8 +93,8 @@ export default function ReporteEvaluacionPage({
         const alumnoData = await alumnoRes.json()
 
         // Obtener el reporte
-        const reporteRes = await fetch(
-          `${config.apiUrl}/evaluaciones/${evaluacionId}/reporte/${alumnoData.id}`
+        const reporteRes = await apiFetch(
+          `/evaluaciones/${evaluacionId}/reporte/${alumnoData.id}`
         )
 
         if (reporteRes.ok) {
@@ -104,8 +103,8 @@ export default function ReporteEvaluacionPage({
 
           // Marcar el reporte como visto después de cargarlo
           try {
-            await fetch(
-              `${config.apiUrl}/alumnos/${alumnoData.id}/reportes/${evaluacionId}/marcar-visto`,
+            await apiFetch(
+              `/alumnos/${alumnoData.id}/reportes/${evaluacionId}/marcar-visto`,
               { method: "POST" }
             )
           } catch (error) {

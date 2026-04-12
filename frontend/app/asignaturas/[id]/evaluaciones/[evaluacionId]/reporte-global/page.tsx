@@ -1,11 +1,11 @@
 "use client"
+import { apiFetch } from "@/lib/api"
 
 import { useState, useEffect } from "react"
 import { useRouter } from "next/navigation"
 import Header from "@/components/header"
 import { Button } from "@/components/ui/button"
 import { ArrowLeft, TrendingUp, TrendingDown, Minus, AlertTriangle } from "lucide-react"
-import { config } from "@/lib/config"
 import { useAutoTutorial } from "@/lib/hooks/use-auto-tutorial"
 
 interface ReporteGlobal {
@@ -53,8 +53,8 @@ export default function ReporteGlobalPage({
   useEffect(() => {
     const fetchReporteGlobal = async () => {
       try {
-        const response = await fetch(
-          `${config.apiUrl}/evaluaciones/${evaluacionId}/reporte-global`
+        const response = await apiFetch(
+          `/evaluaciones/${evaluacionId}/reporte-global`
         )
 
         if (!response.ok) {

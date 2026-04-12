@@ -7,7 +7,6 @@ import { ArrowLeft } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import Header from "@/components/header"
 import MathRenderer from "@/components/math-renderer"
-import { config } from "@/lib/config"
 
 interface DetalleCorreccion {
   numero: number
@@ -74,8 +73,8 @@ export default function ReporteEstudiantePage({
     const fetchData = async () => {
       try {
         // Obtener el reporte del estudiante
-        const reporteRes = await fetch(
-          `${config.apiUrl}/evaluaciones/${evaluacionId}/reporte/${estudianteId}`
+        const reporteRes = await apiFetch(
+          `/evaluaciones/${evaluacionId}/reporte/${estudianteId}`
         )
 
         if (reporteRes.ok) {

@@ -6,7 +6,6 @@ import { useEffect, useState } from "react"
 import Header from "@/components/header"
 import { Button } from "@/components/ui/button"
 import { ArrowLeft } from "lucide-react"
-import { config } from "@/lib/config"
 
 interface Asignatura {
   id: number
@@ -61,8 +60,8 @@ export default function AsignaturaAlumnoPage() {
           const alumnoData = await alumnoRes.json()
 
           // Obtener evaluaciones de la asignatura para este alumno
-          const evaluacionesRes = await fetch(
-            `${config.apiUrl}/alumnos/${alumnoData.id}/asignaturas/${asignaturaId}/evaluaciones`
+          const evaluacionesRes = await apiFetch(
+            `/alumnos/${alumnoData.id}/asignaturas/${asignaturaId}/evaluaciones`
           )
           if (evaluacionesRes.ok) {
             const evaluacionesData = await evaluacionesRes.json()

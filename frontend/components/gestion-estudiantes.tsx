@@ -5,7 +5,6 @@ import { useState, useEffect } from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
-import { config } from "@/lib/config"
 import { Loader2, UserPlus, Mail, Trash2, Copy, CheckCircle, Clock, Users } from "lucide-react"
 import { useConfirmDialog } from "@/components/confirm-dialog"
 import { useToast } from "@/components/toast"
@@ -72,8 +71,8 @@ export function GestionEstudiantes({ asignaturaId, asignaturaNombre }: GestionEs
     try {
       const userEmail = localStorage.getItem("userEmail")
 
-      const response = await fetch(
-        `${config.apiUrl}/invitaciones/enviar?profesor_email=${encodeURIComponent(userEmail || "")}`,
+      const response = await apiFetch(
+        `/invitaciones/enviar?profesor_email=${encodeURIComponent(userEmail || "")}`,
         {
           method: "POST",
           headers: {
