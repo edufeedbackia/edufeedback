@@ -3,6 +3,7 @@ from typing import List
 from ..models.schemas import AsignaturaCreate, AsignaturaCreateComplete, AsignaturaResponse, ProfesorAsignaturaCreate, AlumnoAsignaturaCreate
 from ..config.database import get_db
 from ..services.email_service import enviar_invitacion_asignatura
+from ..services import google_drive_service, pinecone_indexer
 import re
 import uuid
 
@@ -182,12 +183,41 @@ def actualizar_asignatura(asignatura_id: int, asignatura: AsignaturaCreate):
 
 @router.delete("/{asignatura_id}", status_code=status.HTTP_204_NO_CONTENT)
 def eliminar_asignatura(asignatura_id: int):
-    """Eliminar una asignatura."""
+    """Eliminar una asignatura junto con su carpeta en Drive y namespace en Pinecone."""
     with get_db() as conn:
         cursor = conn.cursor()
-        cursor.execute("DELETE FROM asignatura WHERE id = %s", (asignatura_id,))
-        if cursor.rowcount == 0:
+
+        # Verificar que existe
+        cursor.execute("SELECT id FROM asignatura WHERE id = %s", (asignatura_id,))
+        if not cursor.fetchone():
             raise HTTPException(status_code=404, detail="Asignatura no encontrada")
+
+        # Obtener folder_id de Drive desde los archivos de la asignatura
+        cursor.execute(
+            "SELECT drive_folder_id FROM archivo_contenido WHERE asignatura_id = %s LIMIT 1",
+            (asignatura_id,)
+        )
+        row = cursor.fetchone()
+        drive_folder_id = row['drive_folder_id'] if row else None
+
+        # Eliminar namespace de Pinecone
+        try:
+            namespace = f"asignatura_{asignatura_id}"
+            pinecone_indexer.delete_namespace(namespace)
+            print(f"✓ Namespace '{namespace}' eliminado de Pinecone")
+        except Exception as e:
+            print(f"⚠ No se pudo eliminar namespace de Pinecone: {str(e)}")
+
+        # Eliminar carpeta de Drive
+        if drive_folder_id:
+            try:
+                google_drive_service.eliminar_archivo(drive_folder_id)
+                print(f"✓ Carpeta de Drive eliminada (ID: {drive_folder_id})")
+            except Exception as e:
+                print(f"⚠ No se pudo eliminar carpeta de Drive: {str(e)}")
+
+        # Eliminar de la BD
+        cursor.execute("DELETE FROM asignatura WHERE id = %s", (asignatura_id,))
 
 @router.post("/{asignatura_id}/profesores", status_code=status.HTTP_201_CREATED)
 def asignar_profesor(asignatura_id: int, relacion: ProfesorAsignaturaCreate):
