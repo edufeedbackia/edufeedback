@@ -1,5 +1,5 @@
-import { apiFetch } from "@/lib/api"
 "use client"
+import { apiFetch } from "@/lib/api"
 
 import { useState, useEffect } from "react"
 import { useRouter } from "next/navigation"
