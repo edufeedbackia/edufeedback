@@ -2,18 +2,15 @@
 Servicio para interactuar con Google Drive API.
 Permite subir, descargar, listar y eliminar archivos en Google Drive.
 """
-from google.oauth2 import service_account
+from google.oauth2.credentials import Credentials
+from google.auth.transport.requests import Request
 from googleapiclient.discovery import build
 from googleapiclient.http import MediaIoBaseUpload, MediaIoBaseDownload
 from googleapiclient.errors import HttpError
 from ..config import settings
-import json
 import io
 from typing import Dict, List, Optional
 
-
-# Scopes necesarios para Google Drive
-SCOPES = ['https://www.googleapis.com/auth/drive.file']
 
 # Cliente de Drive (inicializado la primera vez que se usa)
 _drive_service = None
@@ -21,45 +18,43 @@ _drive_service = None
 
 def _get_credentials():
     """
-    Obtiene las credenciales del service account desde las variables de entorno.
+    Obtiene las credenciales OAuth desde las variables de entorno.
 
     Returns:
         Credentials object para autenticación con Google Drive
     """
-    if not settings.GOOGLE_DRIVE_SERVICE_ACCOUNT_JSON:
-        raise ValueError("GOOGLE_DRIVE_SERVICE_ACCOUNT_JSON no configurada")
+    if not settings.GOOGLE_OAUTH_CLIENT_ID:
+        raise ValueError("GOOGLE_OAUTH_CLIENT_ID no configurada")
+    if not settings.GOOGLE_OAUTH_CLIENT_SECRET:
+        raise ValueError("GOOGLE_OAUTH_CLIENT_SECRET no configurada")
+    if not settings.GOOGLE_OAUTH_REFRESH_TOKEN:
+        raise ValueError("GOOGLE_OAUTH_REFRESH_TOKEN no configurada")
 
-    try:
-        # Parsear el JSON de las credenciales
-        service_account_info = json.loads(settings.GOOGLE_DRIVE_SERVICE_ACCOUNT_JSON)
+    credentials = Credentials(
+        token=None,
+        refresh_token=settings.GOOGLE_OAUTH_REFRESH_TOKEN,
+        token_uri="https://oauth2.googleapis.com/token",
+        client_id=settings.GOOGLE_OAUTH_CLIENT_ID,
+        client_secret=settings.GOOGLE_OAUTH_CLIENT_SECRET,
+        scopes=["https://www.googleapis.com/auth/drive"]
+    )
 
-        # Crear credenciales desde el diccionario
-        credentials = service_account.Credentials.from_service_account_info(
-            service_account_info,
-            scopes=SCOPES
-        )
+    # Refrescar el token si es necesario
+    if not credentials.valid:
+        credentials.refresh(Request())
 
-        return credentials
-    except json.JSONDecodeError as e:
-        raise ValueError(f"Error al parsear GOOGLE_DRIVE_SERVICE_ACCOUNT_JSON: {str(e)}")
-    except Exception as e:
-        raise ValueError(f"Error al crear credenciales de Google Drive: {str(e)}")
+    return credentials
 
 
 def _get_drive_service():
     """
-    Obtiene el servicio de Google Drive (singleton).
+    Obtiene el servicio de Google Drive.
 
     Returns:
         Resource object para interactuar con Google Drive API
     """
-    global _drive_service
-
-    if _drive_service is None:
-        credentials = _get_credentials()
-        _drive_service = build('drive', 'v3', credentials=credentials)
-
-    return _drive_service
+    credentials = _get_credentials()
+    return build('drive', 'v3', credentials=credentials)
 
 
 def crear_carpeta_asignatura(asignatura_id: int, nombre_asignatura: str) -> str:
