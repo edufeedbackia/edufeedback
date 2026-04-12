@@ -2,15 +2,11 @@ from fastapi import APIRouter, HTTPException, status
 from ..models.schemas import LoginRequest, LoginResponse, RegistroConTokenRequest, RegistroConTokenResponse
 from ..config.database import get_db
 from ..services.email_service import enviar_bienvenida
-import hashlib
+from ..utils.password import hash_password, verify_password, needs_upgrade
 from datetime import datetime, timezone
 import psycopg2.errors
 
 router = APIRouter(prefix="/auth", tags=["auth"])
-
-def hash_password(password: str) -> str:
-    """Hash de contraseña usando SHA-256."""
-    return hashlib.sha256(password.encode()).hexdigest()
 
 @router.post("/login", response_model=LoginResponse)
 def login(credentials: LoginRequest):
@@ -40,13 +36,20 @@ def login(credentials: LoginRequest):
                 message="Correo no registrado en el sistema"
             )
 
-        # Verificar contraseña
-        password_hashed = hash_password(credentials.password)
-        if password_hashed != user['password_hash']:
+        # Verificar contraseña (soporta bcrypt y SHA-256 legacy)
+        if not verify_password(credentials.password, user['password_hash']):
             return LoginResponse(
                 success=False,
                 message="Contraseña incorrecta"
             )
+
+        # Migrar hash SHA-256 legacy a bcrypt en el login exitoso
+        if needs_upgrade(user['password_hash']):
+            cursor.execute(
+                "UPDATE usuario SET password_hash = %s WHERE id = %s",
+                (hash_password(credentials.password), user['id'])
+            )
+            conn.commit()
 
         # Determinar URL de redirección según el rol
         rol = user['rol']

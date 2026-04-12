@@ -9,27 +9,16 @@ app = FastAPI(
     version="1.0.0"
 )
 
-# Configuración CORS
-# DESARROLLO LOCAL: permite todos los orígenes (*)
+# Configuración CORS — orígenes permitidos desde variable de entorno
+allowed_origins = [settings.FRONTEND_URL] if settings.FRONTEND_URL else ["*"]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],  # Para desarrollo local
+    allow_origins=allowed_origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
-
-# PRODUCCIÓN: Descomenta y usa esto en producción
-# app.add_middleware(
-#     CORSMiddleware,
-#     allow_origins=[
-#         "https://tu-proyecto.vercel.app",  # Tu dominio de Vercel
-#         "https://tu-dominio-personalizado.com"  # Si tienes dominio propio
-#     ],
-#     allow_credentials=True,
-#     allow_methods=["*"],
-#     allow_headers=["*"],
-# )
 
 # Incluir routers
 app.include_router(auth.router)

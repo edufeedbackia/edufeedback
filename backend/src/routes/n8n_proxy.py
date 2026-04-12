@@ -1,5 +1,6 @@
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
+from ..config import settings
 import httpx
 
 router = APIRouter(prefix="/n8n", tags=["n8n"])
@@ -14,7 +15,9 @@ async def chat_proxy(message: ChatMessage):
     Proxy endpoint para el webhook de n8n.
     Esto evita problemas de CORS haciendo el request desde el servidor.
     """
-    n8n_webhook_url = "https://monocorp.app.n8n.cloud/webhook/f6062e9c-550f-477e-b48a-c004e38b795d/chat"
+    n8n_webhook_url = settings.N8N_WEBHOOK_URL
+    if not n8n_webhook_url:
+        raise HTTPException(status_code=500, detail="N8N_WEBHOOK_URL no configurada")
 
     try:
         # Timeout aumentado para permitir respuestas más lentas de n8n

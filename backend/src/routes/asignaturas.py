@@ -123,10 +123,22 @@ def crear_asignatura_completa(asignatura: AsignaturaCreateComplete, profesor_ema
                         except Exception as e:
                             correos_invalidos.append(f"{correo} (error: {str(e)})")
 
-            # 5. TODO: Enviar invitaciones por correo
-            # resultado_email = enviar_invitacion_asignatura(...)
+            # 5. Commit antes de enviar emails
+            conn.commit()
 
-            # 6. Obtener la asignatura creada
+            # 6. Enviar invitaciones por correo (fuera de la transacción)
+            for invitacion in invitaciones_creadas:
+                try:
+                    enviar_invitacion_asignatura(
+                        correo=invitacion['correo'],
+                        token=invitacion['token'],
+                        asignatura_nombre=asignatura.nombre,
+                        profesor_nombre=profesor_nombre
+                    )
+                except Exception as e:
+                    print(f"⚠ No se pudo enviar email a {invitacion['correo']}: {str(e)}")
+
+            # 8. Obtener la asignatura creada
             cursor.execute("SELECT * FROM asignatura WHERE id = %s", (asignatura_id,))
             asignatura_creada = dict(cursor.fetchone())
 

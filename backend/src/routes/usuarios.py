@@ -2,13 +2,9 @@ from fastapi import APIRouter, HTTPException, status
 from typing import List
 from ..models.schemas import UsuarioCreate, UsuarioResponse
 from ..config.database import get_db
-import hashlib
+from ..utils.password import hash_password
 
 router = APIRouter(prefix="/usuarios", tags=["usuarios"])
-
-def hash_password(password: str) -> str:
-    """Hash de contraseña usando SHA-256."""
-    return hashlib.sha256(password.encode()).hexdigest()
 
 @router.post("/", response_model=UsuarioResponse, status_code=status.HTTP_201_CREATED)
 def crear_usuario(usuario: UsuarioCreate):
