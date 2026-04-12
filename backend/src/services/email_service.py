@@ -46,7 +46,7 @@ def _enviar_email(
 
         msg.attach(MIMEText(html_content, "html", "utf-8"))
 
-        with smtplib.SMTP("smtp.gmail.com", 587) as server:
+        with smtplib.SMTP("smtp.gmail.com", 587, timeout=15) as server:
             server.ehlo()
             server.starttls()
             server.login(settings.GMAIL_USER, settings.GMAIL_APP_PASSWORD)

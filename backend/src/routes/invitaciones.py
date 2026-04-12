@@ -2,7 +2,7 @@
 Rutas para manejar invitaciones pendientes de alumnos.
 Permite invitar alumnos que no tienen cuenta y gestionar sus registros.
 """
-from fastapi import APIRouter, HTTPException, status, Depends
+from fastapi import APIRouter, HTTPException, status, Depends, BackgroundTasks
 from typing import List
 from ..models.schemas import InvitacionCreate, InvitacionResponse, InvitacionesListResponse
 from ..config.database import get_db
@@ -13,7 +13,7 @@ from ..utils.jwt import get_current_user
 router = APIRouter(prefix="/invitaciones", tags=["invitaciones"])
 
 @router.post("/enviar", status_code=status.HTTP_201_CREATED)
-def enviar_invitaciones(invitacion: InvitacionCreate, profesor_email: str, current_user: dict = Depends(get_current_user)):
+def enviar_invitaciones(invitacion: InvitacionCreate, profesor_email: str, background_tasks: BackgroundTasks, current_user: dict = Depends(get_current_user)):
     """
     Envía invitaciones a alumnos.
 
@@ -36,7 +36,8 @@ def enviar_invitaciones(invitacion: InvitacionCreate, profesor_email: str, curre
             conn.commit()
 
             if resultado['invitaciones_creadas']:
-                enviar_emails_invitaciones(
+                background_tasks.add_task(
+                    enviar_emails_invitaciones,
                     resultado['invitaciones_creadas'],
                     asignatura_nombre=asignatura_nombre,
                     profesor_nombre=profesor_email.split('@')[0]
@@ -123,13 +124,12 @@ def cancelar_invitacion(invitacion_id: int, current_user: dict = Depends(get_cur
             raise HTTPException(status_code=400, detail=f"Error al cancelar invitación: {str(e)}")
 
 @router.post("/{invitacion_id}/reenviar")
-def reenviar_invitacion(invitacion_id: int, current_user: dict = Depends(get_current_user)):
+def reenviar_invitacion(invitacion_id: int, background_tasks: BackgroundTasks, current_user: dict = Depends(get_current_user)):
     """Reenvía el email de una invitación pendiente."""
     with get_db() as conn:
         cursor = conn.cursor()
 
         try:
-            # Obtener datos de la invitación
             cursor.execute("""
                 SELECT ip.correo, ip.token, a.nombre as asignatura_nombre,
                        ip.usado
@@ -146,25 +146,18 @@ def reenviar_invitacion(invitacion_id: int, current_user: dict = Depends(get_cur
             if invitacion['usado']:
                 raise HTTPException(status_code=400, detail="Esta invitación ya fue usada")
 
-            # Enviar email con el token
-            resultado_envio = enviar_invitacion_asignatura(
+            background_tasks.add_task(
+                enviar_invitacion_asignatura,
                 correo=invitacion['correo'],
                 token=invitacion['token'],
                 asignatura_nombre=invitacion['asignatura_nombre'],
-                profesor_nombre="Profesor"  # TODO: Obtener nombre real del profesor
+                profesor_nombre="Profesor"
             )
-
-            if not resultado_envio['success']:
-                raise HTTPException(
-                    status_code=500,
-                    detail=f"Error al enviar correo: {resultado_envio.get('error')}"
-                )
 
             return {
                 "success": True,
                 "mensaje": "Invitación reenviada",
                 "correo": invitacion['correo'],
-                "email_id": resultado_envio.get('email_id')
             }
 
         except HTTPException:
