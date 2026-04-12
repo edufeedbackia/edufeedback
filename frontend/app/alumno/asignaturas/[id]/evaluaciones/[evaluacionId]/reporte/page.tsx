@@ -1,3 +1,4 @@
+import { apiFetch } from "@/lib/api"
 "use client"
 
 import { useState, useEffect } from "react"
@@ -84,7 +85,7 @@ export default function ReporteEvaluacionPage({
           return
         }
 
-        const alumnoRes = await fetch(`${config.apiUrl}/alumnos/correo/${encodeURIComponent(correo)}`)
+        const alumnoRes = await apiFetch(`/alumnos/correo/${encodeURIComponent(correo)}`)
 
         if (!alumnoRes.ok) {
           throw new Error("No se pudo obtener información del alumno")
@@ -113,7 +114,7 @@ export default function ReporteEvaluacionPage({
         }
 
         // Obtener contenido de la evaluación (preguntas y respuestas correctas)
-        const contenidoRes = await fetch(`${config.apiUrl}/evaluaciones/${evaluacionId}/contenido`)
+        const contenidoRes = await apiFetch(`/evaluaciones/${evaluacionId}/contenido`)
 
         if (contenidoRes.ok) {
           const contenidoData: EvaluacionContenido = await contenidoRes.json()

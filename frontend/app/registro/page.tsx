@@ -1,3 +1,4 @@
+import { apiFetch } from "@/lib/api"
 "use client"
 
 import { useState, useEffect, Suspense } from "react"
@@ -45,7 +46,7 @@ function RegistroContent() {
       }
 
       try {
-        const response = await fetch(`${config.apiUrl}/invitaciones/validar/${token}`)
+        const response = await apiFetch(`/invitaciones/validar/${token}`)
 
         if (!response.ok) {
           const errorData = await response.json()
@@ -83,7 +84,7 @@ function RegistroContent() {
     setIsSubmitting(true)
 
     try {
-      const response = await fetch(`${config.apiUrl}/auth/registro-con-token`, {
+      const response = await apiFetch(`/auth/registro-con-token`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",

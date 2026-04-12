@@ -1,13 +1,14 @@
-from fastapi import APIRouter, HTTPException, status, UploadFile, File, Form
+from fastapi import APIRouter, HTTPException, status, UploadFile, File, Form, Depends
 from fastapi.responses import StreamingResponse
 from typing import List
 from ..models.schemas import ArchivoResponse, ArchivoUploadResponse
 from ..config.database import get_db
 from ..services import google_drive_service
 from ..services import pinecone_indexer
+from ..utils.jwt import get_current_user
 import io
 
-router = APIRouter(prefix="/archivos", tags=["archivos"])
+router = APIRouter(prefix="/archivos", tags=["archivos"], dependencies=[Depends(get_current_user)])
 
 # Tipos MIME permitidos
 ALLOWED_MIME_TYPES = {

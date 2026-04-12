@@ -1,3 +1,4 @@
+import { apiFetch } from "@/lib/api"
 "use client"
 import { useRouter } from "next/navigation"
 import { useEffect, useState } from "react"
@@ -64,27 +65,27 @@ export default function AlumnoPage() {
         }
 
         // Primero obtenemos el ID del alumno por correo
-        const alumnoRes = await fetch(`${config.apiUrl}/alumnos/correo/${encodeURIComponent(correo)}`)
+        const alumnoRes = await apiFetch(`/alumnos/correo/${encodeURIComponent(correo)}`)
 
         if (alumnoRes.ok) {
           const alumnoData = await alumnoRes.json()
 
           // Obtenemos las asignaturas del alumno
-          const asignaturasRes = await fetch(`${config.apiUrl}/alumnos/${alumnoData.id}/asignaturas`)
+          const asignaturasRes = await apiFetch(`/alumnos/${alumnoData.id}/asignaturas`)
           if (asignaturasRes.ok) {
             const asignaturasData = await asignaturasRes.json()
             setAsignaturas(asignaturasData)
           }
 
           // Obtenemos las evaluaciones pendientes
-          const evaluacionesRes = await fetch(`${config.apiUrl}/alumnos/${alumnoData.id}/evaluaciones/pendientes`)
+          const evaluacionesRes = await apiFetch(`/alumnos/${alumnoData.id}/evaluaciones/pendientes`)
           if (evaluacionesRes.ok) {
             const evaluacionesData = await evaluacionesRes.json()
             setEvaluacionesPendientes(evaluacionesData)
           }
 
           // Obtenemos las notificaciones de reportes disponibles
-          const notificacionesRes = await fetch(`${config.apiUrl}/alumnos/${alumnoData.id}/notificaciones/reportes-disponibles`)
+          const notificacionesRes = await apiFetch(`/alumnos/${alumnoData.id}/notificaciones/reportes-disponibles`)
           if (notificacionesRes.ok) {
             const notificacionesData = await notificacionesRes.json()
             setNotificaciones(notificacionesData)

@@ -33,6 +33,11 @@ GOOGLE_OAUTH_REFRESH_TOKEN = os.getenv("GOOGLE_OAUTH_REFRESH_TOKEN")
 # n8n Configuration
 N8N_WEBHOOK_URL = os.getenv("N8N_WEBHOOK_URL")
 
+# JWT Configuration
+SECRET_KEY = os.getenv("SECRET_KEY", "dev-secret-key-change-in-production")
+JWT_ALGORITHM = "HS256"
+JWT_EXPIRE_HOURS = 24
+
 # Validar que las variables críticas estén configuradas
 def validate_settings():
     """Valida que las variables de entorno críticas estén configuradas."""

@@ -1,3 +1,4 @@
+import { apiFetch } from "@/lib/api"
 "use client"
 
 import { useParams, useRouter } from "next/navigation"
@@ -39,7 +40,7 @@ export default function AsignaturaAlumnoPage() {
     const fetchData = async () => {
       try {
         // Obtener datos de la asignatura
-        const asignaturaRes = await fetch(`${config.apiUrl}/asignaturas/${asignaturaId}`)
+        const asignaturaRes = await apiFetch(`/asignaturas/${asignaturaId}`)
         if (asignaturaRes.ok) {
           const asignaturaData = await asignaturaRes.json()
           setAsignatura(asignaturaData)
@@ -54,7 +55,7 @@ export default function AsignaturaAlumnoPage() {
           return
         }
 
-        const alumnoRes = await fetch(`${config.apiUrl}/alumnos/correo/${encodeURIComponent(correo)}`)
+        const alumnoRes = await apiFetch(`/alumnos/correo/${encodeURIComponent(correo)}`)
 
         if (alumnoRes.ok) {
           const alumnoData = await alumnoRes.json()

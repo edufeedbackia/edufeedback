@@ -1,3 +1,4 @@
+import { apiFetch } from "@/lib/api"
 "use client"
 
 import { useState, useEffect, useRef } from "react"
@@ -56,14 +57,14 @@ export default function TomarEvaluacionPage({
     const fetchData = async () => {
       try {
         // Obtener datos de la asignatura
-        const asignaturaRes = await fetch(`${config.apiUrl}/asignaturas/${asignaturaId}`)
+        const asignaturaRes = await apiFetch(`/asignaturas/${asignaturaId}`)
         if (asignaturaRes.ok) {
           const asignaturaData = await asignaturaRes.json()
           setAsignatura(asignaturaData)
         }
 
         // Obtener contenido de la evaluación
-        const evaluacionRes = await fetch(`${config.apiUrl}/evaluaciones/${evaluacionId}/contenido`)
+        const evaluacionRes = await apiFetch(`/evaluaciones/${evaluacionId}/contenido`)
         if (evaluacionRes.ok) {
           const evaluacionData = await evaluacionRes.json()
           setEvaluacion(evaluacionData)
@@ -225,7 +226,7 @@ export default function TomarEvaluacionPage({
         return
       }
 
-      const alumnoRes = await fetch(`${config.apiUrl}/alumnos/correo/${encodeURIComponent(correo)}`)
+      const alumnoRes = await apiFetch(`/alumnos/correo/${encodeURIComponent(correo)}`)
 
       if (!alumnoRes.ok) {
         throw new Error("No se pudo obtener información del alumno")
@@ -234,7 +235,7 @@ export default function TomarEvaluacionPage({
       const alumnoData = await alumnoRes.json()
 
       // Enviar respuestas al backend
-      const response = await fetch(`${config.apiUrl}/evaluaciones/submit`, {
+      const response = await apiFetch(`/evaluaciones/submit`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",

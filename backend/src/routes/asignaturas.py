@@ -1,11 +1,12 @@
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, HTTPException, status, Depends
 from typing import List
 from ..models.schemas import AsignaturaCreate, AsignaturaCreateComplete, AsignaturaResponse, ProfesorAsignaturaCreate, AlumnoAsignaturaCreate
 from ..config.database import get_db
 from ..services import google_drive_service, pinecone_indexer
 from ..services.invitacion_service import procesar_correos_alumnos, enviar_emails_invitaciones
+from ..utils.jwt import get_current_user
 
-router = APIRouter(prefix="/asignaturas", tags=["asignaturas"])
+router = APIRouter(prefix="/asignaturas", tags=["asignaturas"], dependencies=[Depends(get_current_user)])
 
 @router.post("/", response_model=AsignaturaResponse, status_code=status.HTTP_201_CREATED)
 def crear_asignatura(asignatura: AsignaturaCreate):

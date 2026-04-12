@@ -8,6 +8,7 @@ import { Label } from "@/components/ui/label"
 import Image from "next/image"
 import { Header } from "@/components/header"
 import { config } from "@/lib/config"
+import { setToken, apiFetch } from "@/lib/api"
 
 export default function LoginPage() {
   const [email, setEmail] = useState("")
@@ -29,7 +30,7 @@ export default function LoginPage() {
 
     try {
       // Llamada al backend para validar credenciales y obtener rol
-      const response = await fetch(`${config.apiUrl}/auth/login`, {
+      const response = await apiFetch(`/auth/login`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -43,7 +44,8 @@ export default function LoginPage() {
       const data = await response.json()
 
       if (data.success) {
-        // Guardar email y rol en localStorage para usar en otras páginas
+        // Guardar token, email y rol en localStorage
+        if (data.token) setToken(data.token)
         localStorage.setItem("userEmail", email)
         localStorage.setItem("userRole", data.rol)
 

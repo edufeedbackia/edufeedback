@@ -1,15 +1,21 @@
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, HTTPException, status, Request, Depends
+from slowapi import Limiter
+from slowapi.util import get_remote_address
+
+limiter = Limiter(key_func=get_remote_address)
 from ..models.schemas import LoginRequest, LoginResponse, RegistroConTokenRequest, RegistroConTokenResponse
 from ..config.database import get_db
 from ..services.email_service import enviar_bienvenida
 from ..utils.password import hash_password, verify_password, needs_upgrade
+from ..utils.jwt import create_token
 from datetime import datetime, timezone
 import psycopg2.errors
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
 @router.post("/login", response_model=LoginResponse)
-def login(credentials: LoginRequest):
+@limiter.limit("10/minute")
+def login(request: Request, credentials: LoginRequest):
     """
     Endpoint de login que verifica las credenciales y devuelve el rol del usuario.
 
@@ -61,11 +67,14 @@ def login(credentials: LoginRequest):
 
         redirect_url = redirect_urls.get(rol, '/')
 
+        token = create_token(user_id=user['id'], email=user['email'], rol=rol)
+
         return LoginResponse(
             success=True,
             rol=rol,
             redirect_url=redirect_url,
-            message=f"Login exitoso como {rol}"
+            message=f"Login exitoso como {rol}",
+            token=token
         )
 
 @router.post("/registro-con-token", response_model=RegistroConTokenResponse, status_code=status.HTTP_201_CREATED)

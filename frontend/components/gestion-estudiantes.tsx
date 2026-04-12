@@ -1,3 +1,4 @@
+import { apiFetch } from "@/lib/api"
 "use client"
 
 import { useState, useEffect } from "react"
@@ -43,7 +44,7 @@ export function GestionEstudiantes({ asignaturaId, asignaturaNombre }: GestionEs
   const cargarDatos = async () => {
     setIsLoading(true)
     try {
-      const response = await fetch(`${config.apiUrl}/invitaciones/asignatura/${asignaturaId}/lista`)
+      const response = await apiFetch(`/invitaciones/asignatura/${asignaturaId}/lista`)
       if (response.ok) {
         const data = await response.json()
         setAlumnos(data.alumnos_registrados)
@@ -126,7 +127,7 @@ export function GestionEstudiantes({ asignaturaId, asignaturaNombre }: GestionEs
     if (!confirmar) return
 
     try {
-      const response = await fetch(`${config.apiUrl}/asignaturas/${asignaturaId}/alumnos/${alumnoId}`, {
+      const response = await apiFetch(`/asignaturas/${asignaturaId}/alumnos/${alumnoId}`, {
         method: "DELETE",
       })
 
@@ -156,7 +157,7 @@ export function GestionEstudiantes({ asignaturaId, asignaturaNombre }: GestionEs
     if (!confirmar) return
 
     try {
-      const response = await fetch(`${config.apiUrl}/invitaciones/${invitacionId}`, {
+      const response = await apiFetch(`/invitaciones/${invitacionId}`, {
         method: "DELETE",
       })
 

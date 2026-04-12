@@ -1,9 +1,10 @@
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Depends
 from pydantic import BaseModel
 from ..config import settings
+from ..utils.jwt import get_current_user
 import httpx
 
-router = APIRouter(prefix="/n8n", tags=["n8n"])
+router = APIRouter(prefix="/n8n", tags=["n8n"], dependencies=[Depends(get_current_user)])
 
 class ChatMessage(BaseModel):
     sessionId: str  # Formato: "asignatura_{id}__session-{timestamp}"

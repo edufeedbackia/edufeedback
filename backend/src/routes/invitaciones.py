@@ -2,17 +2,18 @@
 Rutas para manejar invitaciones pendientes de alumnos.
 Permite invitar alumnos que no tienen cuenta y gestionar sus registros.
 """
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, HTTPException, status, Depends
 from typing import List
 from ..models.schemas import InvitacionCreate, InvitacionResponse, InvitacionesListResponse
 from ..config.database import get_db
 from ..services.invitacion_service import procesar_correos_alumnos, enviar_emails_invitaciones
 from ..services.email_service import enviar_invitacion_asignatura
+from ..utils.jwt import get_current_user
 
 router = APIRouter(prefix="/invitaciones", tags=["invitaciones"])
 
 @router.post("/enviar", status_code=status.HTTP_201_CREATED)
-def enviar_invitaciones(invitacion: InvitacionCreate, profesor_email: str):
+def enviar_invitaciones(invitacion: InvitacionCreate, profesor_email: str, current_user: dict = Depends(get_current_user)):
     """
     Envía invitaciones a alumnos.
 
@@ -97,7 +98,7 @@ def listar_alumnos_e_invitaciones(asignatura_id: int):
             raise HTTPException(status_code=400, detail=f"Error al listar: {str(e)}")
 
 @router.delete("/{invitacion_id}", status_code=status.HTTP_204_NO_CONTENT)
-def cancelar_invitacion(invitacion_id: int):
+def cancelar_invitacion(invitacion_id: int, current_user: dict = Depends(get_current_user)):
     """Cancela una invitación pendiente."""
     with get_db() as conn:
         cursor = conn.cursor()
@@ -122,7 +123,7 @@ def cancelar_invitacion(invitacion_id: int):
             raise HTTPException(status_code=400, detail=f"Error al cancelar invitación: {str(e)}")
 
 @router.post("/{invitacion_id}/reenviar")
-def reenviar_invitacion(invitacion_id: int):
+def reenviar_invitacion(invitacion_id: int, current_user: dict = Depends(get_current_user)):
     """Reenvía el email de una invitación pendiente."""
     with get_db() as conn:
         cursor = conn.cursor()

@@ -1,3 +1,4 @@
+import { apiFetch } from "@/lib/api"
 "use client"
 import { useState, useEffect } from "react"
 import { useParams, useRouter } from "next/navigation"
@@ -70,7 +71,7 @@ export default function AsignaturaDetailPage() {
     const fetchData = async () => {
       try {
         // Obtener datos de la asignatura
-        const asignaturaResponse = await fetch(`${config.apiUrl}/asignaturas/${asignaturaId}`)
+        const asignaturaResponse = await apiFetch(`/asignaturas/${asignaturaId}`)
         if (!asignaturaResponse.ok) {
           throw new Error("Error al cargar la asignatura")
         }
@@ -78,7 +79,7 @@ export default function AsignaturaDetailPage() {
         setAsignatura(asignaturaData)
 
         // Obtener evaluaciones de la asignatura
-        const evaluacionesResponse = await fetch(`${config.apiUrl}/asignaturas/${asignaturaId}/evaluaciones`)
+        const evaluacionesResponse = await apiFetch(`/asignaturas/${asignaturaId}/evaluaciones`)
         if (!evaluacionesResponse.ok) {
           throw new Error("Error al cargar las evaluaciones")
         }
@@ -151,7 +152,7 @@ export default function AsignaturaDetailPage() {
     setIsDeleting(true)
 
     try {
-      const response = await fetch(`${config.apiUrl}/asignaturas/${asignaturaId}`, {
+      const response = await apiFetch(`/asignaturas/${asignaturaId}`, {
         method: "DELETE",
       })
 
@@ -176,7 +177,7 @@ export default function AsignaturaDetailPage() {
   const fetchArchivos = async () => {
     setIsLoadingArchivos(true)
     try {
-      const response = await fetch(`${config.apiUrl}/archivos/asignatura/${asignaturaId}`)
+      const response = await apiFetch(`/archivos/asignatura/${asignaturaId}`)
       if (!response.ok) {
         throw new Error("Error al cargar archivos")
       }
@@ -232,7 +233,7 @@ export default function AsignaturaDetailPage() {
         return
       }
 
-      const profesorResponse = await fetch(`${config.apiUrl}/profesores/por-correo/${encodeURIComponent(userEmail)}`)
+      const profesorResponse = await apiFetch(`/profesores/por-correo/${encodeURIComponent(userEmail)}`)
       if (!profesorResponse.ok) {
         throw new Error("Error al obtener información del profesor")
       }
@@ -245,7 +246,7 @@ export default function AsignaturaDetailPage() {
       formData.append("profesor_id", profesor.id.toString())
 
       // Subir archivo
-      const response = await fetch(`${config.apiUrl}/archivos/upload`, {
+      const response = await apiFetch(`/archivos/upload`, {
         method: "POST",
         body: formData,
       })
@@ -268,7 +269,7 @@ export default function AsignaturaDetailPage() {
 
   const handleDescargar = async (archivo: Archivo) => {
     try {
-      const response = await fetch(`${config.apiUrl}/archivos/${archivo.id}/download`)
+      const response = await apiFetch(`/archivos/${archivo.id}/download`)
       if (!response.ok) {
         throw new Error("Error al descargar archivo")
       }
@@ -322,7 +323,7 @@ export default function AsignaturaDetailPage() {
     }
 
     try {
-      const response = await fetch(`${config.apiUrl}/evaluaciones/${evaluacion.id}/visibilidad`, {
+      const response = await apiFetch(`/evaluaciones/${evaluacion.id}/visibilidad`, {
         method: "PATCH",
         headers: {
           "Content-Type": "application/json",

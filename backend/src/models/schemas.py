@@ -155,6 +155,7 @@ class LoginResponse(BaseModel):
     rol: Optional[Literal['profesor', 'alumno', 'admin']] = None
     redirect_url: Optional[str] = None
     message: Optional[str] = None
+    token: Optional[str] = None
 
 # Modelos de Invitaciones Pendientes
 class InvitacionCreate(BaseModel):

@@ -1,3 +1,4 @@
+import { apiFetch } from "@/lib/api"
 "use client"
 import { useParams, useRouter } from "next/navigation"
 import { useEffect, useState } from "react"
@@ -70,14 +71,14 @@ export default function EvaluacionDetailPage() {
     const fetchData = async () => {
       try {
         // Obtener datos de la asignatura
-        const asignaturaRes = await fetch(`${config.apiUrl}/asignaturas/${asignaturaId}`)
+        const asignaturaRes = await apiFetch(`/asignaturas/${asignaturaId}`)
         if (asignaturaRes.ok) {
           const asignaturaData = await asignaturaRes.json()
           setAsignatura(asignaturaData)
         }
 
         // Obtener datos de la evaluación con contenido completo
-        const evaluacionRes = await fetch(`${config.apiUrl}/evaluaciones/${evaluacionId}/contenido`)
+        const evaluacionRes = await apiFetch(`/evaluaciones/${evaluacionId}/contenido`)
         if (evaluacionRes.ok) {
           const evaluacionData = await evaluacionRes.json()
           setEvaluacion(evaluacionData)
@@ -91,7 +92,7 @@ export default function EvaluacionDetailPage() {
         }
 
         // Obtener alumnos con su estado en la evaluación
-        const alumnosRes = await fetch(`${config.apiUrl}/evaluaciones/${evaluacionId}/alumnos`)
+        const alumnosRes = await apiFetch(`/evaluaciones/${evaluacionId}/alumnos`)
         if (alumnosRes.ok) {
           const alumnosData = await alumnosRes.json()
           setAlumnos(alumnosData)
@@ -177,7 +178,7 @@ export default function EvaluacionDetailPage() {
     setIsSaving(true)
 
     try {
-      const response = await fetch(`${config.apiUrl}/evaluaciones/${evaluacionId}/respuestas`, {
+      const response = await apiFetch(`/evaluaciones/${evaluacionId}/respuestas`, {
         method: "PUT",
         headers: {
           "Content-Type": "application/json",
@@ -229,7 +230,7 @@ export default function EvaluacionDetailPage() {
     setIsDeleting(true)
 
     try {
-      const response = await fetch(`${config.apiUrl}/evaluaciones/${evaluacionId}`, {
+      const response = await apiFetch(`/evaluaciones/${evaluacionId}`, {
         method: "DELETE",
       })
 
@@ -287,7 +288,7 @@ export default function EvaluacionDetailPage() {
         ? `${editedHoraTermino}:00`
         : editedHoraTermino
 
-      const response = await fetch(`${config.apiUrl}/evaluaciones/${evaluacionId}`, {
+      const response = await apiFetch(`/evaluaciones/${evaluacionId}`, {
         method: "PUT",
         headers: {
           "Content-Type": "application/json",

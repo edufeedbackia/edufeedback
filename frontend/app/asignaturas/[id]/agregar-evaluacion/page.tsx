@@ -1,3 +1,4 @@
+import { apiFetch } from "@/lib/api"
 "use client"
 import { useParams, useRouter } from "next/navigation"
 import { useState, useRef, useEffect } from "react"
@@ -73,7 +74,7 @@ export default function AgregarEvaluacionPage() {
   useEffect(() => {
     const fetchAsignatura = async () => {
       try {
-        const response = await fetch(`${config.apiUrl}/asignaturas/${asignaturaId}`)
+        const response = await apiFetch(`/asignaturas/${asignaturaId}`)
         if (response.ok) {
           const data = await response.json()
           setAsignatura(data)
@@ -190,7 +191,7 @@ export default function AgregarEvaluacionPage() {
         }
       })
 
-      const response = await fetch(`${config.apiUrl}/evaluaciones/habilitar`, {
+      const response = await apiFetch(`/evaluaciones/habilitar`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -315,7 +316,7 @@ export default function AgregarEvaluacionPage() {
 
     try {
       // Usar el proxy del backend para evitar problemas de CORS
-      const response = await fetch(`${config.apiUrl}/n8n/chat`, {
+      const response = await apiFetch(`/n8n/chat`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -374,7 +375,7 @@ export default function AgregarEvaluacionPage() {
 
     try {
       // Pedir al chatbot que estructure la evaluación en JSON
-      const response = await fetch(`${config.apiUrl}/n8n/chat`, {
+      const response = await apiFetch(`/n8n/chat`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -549,7 +550,7 @@ Genera el JSON ahora:`,
       console.log("✅ Evaluación estructurada correctamente:", evaluacionEstructurada.preguntas)
 
       // Enviar mensaje de reset al chatbot para volver al modo conversación normal
-      await fetch(`${config.apiUrl}/n8n/chat`, {
+      await apiFetch(`/n8n/chat`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -574,7 +575,7 @@ Genera el JSON ahora:`,
       )
 
       // Enviar mensaje de reset incluso si hubo error
-      await fetch(`${config.apiUrl}/n8n/chat`, {
+      await apiFetch(`/n8n/chat`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",

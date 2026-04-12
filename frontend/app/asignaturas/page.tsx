@@ -1,3 +1,4 @@
+import { apiFetch } from "@/lib/api"
 "use client"
 
 import { useState, useEffect } from "react"
@@ -54,7 +55,7 @@ export default function AsignaturasPage() {
           return
         }
 
-        const response = await fetch(`${config.apiUrl}/profesores/email/${encodeURIComponent(userEmail)}/asignaturas`)
+        const response = await apiFetch(`/profesores/email/${encodeURIComponent(userEmail)}/asignaturas`)
 
         if (!response.ok) {
           throw new Error("Error al cargar asignaturas")

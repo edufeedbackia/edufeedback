@@ -1,13 +1,21 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from slowapi import Limiter, _rate_limit_exceeded_handler
+from slowapi.util import get_remote_address
+from slowapi.errors import RateLimitExceeded
 from .routes import usuarios, profesores, alumnos, asignaturas, evaluaciones, auth, n8n_proxy, invitaciones, archivos
-from .config import settings  # Importar para cargar variables de entorno
+from .config import settings
+
+limiter = Limiter(key_func=get_remote_address)
 
 app = FastAPI(
     title="Sistema de Gestión Académica",
     description="API para gestión de usuarios, profesores, alumnos, asignaturas y evaluaciones",
     version="1.0.0"
 )
+
+app.state.limiter = limiter
+app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 
 # Configuración CORS — orígenes permitidos desde variable de entorno
 allowed_origins = [settings.FRONTEND_URL] if settings.FRONTEND_URL else ["*"]
@@ -33,7 +41,6 @@ app.include_router(archivos.router)
 
 @app.get("/")
 def root():
-    """Endpoint raíz."""
     return {
         "message": "API Sistema de Gestión Académica",
         "version": "1.0.0",
@@ -43,5 +50,4 @@ def root():
 
 @app.get("/health")
 def health_check():
-    """Health check endpoint."""
     return {"status": "ok"}

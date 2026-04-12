@@ -1,8 +1,9 @@
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, HTTPException, status, Depends
 from typing import List
 from ..models.schemas import EvaluacionCreate, EvaluacionResponse, NotaCreate, NotaResponse, EvaluacionHabilitarCreate, EvaluacionSubmitCreate, EvaluacionVisibilidadUpdate
 from ..config.database import get_db
 from ..services.evaluacion_service import get_chile_time, validar_fecha_hora, corregir_submission, generar_reporte_global
+from ..utils.jwt import get_current_user
 from datetime import datetime
 from zoneinfo import ZoneInfo
 import json
@@ -24,7 +25,7 @@ def obtener_hora_servidor():
 
 
 @router.post("/", response_model=EvaluacionResponse, status_code=status.HTTP_201_CREATED)
-def crear_evaluacion(evaluacion: EvaluacionCreate):
+def crear_evaluacion(evaluacion: EvaluacionCreate, current_user: dict = Depends(get_current_user)):
     """Crear una nueva evaluación."""
     validar_fecha_hora(evaluacion.fecha, evaluacion.hora, evaluacion.hora_termino)
 
@@ -92,7 +93,7 @@ def obtener_contenido_evaluacion(evaluacion_id: int):
 
 
 @router.put("/{evaluacion_id}/respuestas")
-def actualizar_respuestas_correctas(evaluacion_id: int, respuestas: dict):
+def actualizar_respuestas_correctas(evaluacion_id: int, respuestas: dict, current_user: dict = Depends(get_current_user)):
     """Actualizar las respuestas correctas de una evaluación."""
     with get_db() as conn:
         cursor = conn.cursor()
@@ -116,7 +117,7 @@ def actualizar_respuestas_correctas(evaluacion_id: int, respuestas: dict):
 
 
 @router.put("/{evaluacion_id}", response_model=EvaluacionResponse)
-def actualizar_evaluacion(evaluacion_id: int, evaluacion: EvaluacionCreate):
+def actualizar_evaluacion(evaluacion_id: int, evaluacion: EvaluacionCreate, current_user: dict = Depends(get_current_user)):
     """Actualizar una evaluación."""
     validar_fecha_hora(evaluacion.fecha, evaluacion.hora, evaluacion.hora_termino, validar_fecha_futura=False)
 
@@ -133,7 +134,7 @@ def actualizar_evaluacion(evaluacion_id: int, evaluacion: EvaluacionCreate):
 
 
 @router.delete("/{evaluacion_id}", status_code=status.HTTP_204_NO_CONTENT)
-def eliminar_evaluacion(evaluacion_id: int):
+def eliminar_evaluacion(evaluacion_id: int, current_user: dict = Depends(get_current_user)):
     """Eliminar una evaluación."""
     with get_db() as conn:
         cursor = conn.cursor()
@@ -209,7 +210,7 @@ def listar_alumnos_evaluacion(evaluacion_id: int):
 
 
 @router.post("/habilitar", status_code=status.HTTP_201_CREATED)
-def habilitar_evaluacion(evaluacion: EvaluacionHabilitarCreate):
+def habilitar_evaluacion(evaluacion: EvaluacionHabilitarCreate, current_user: dict = Depends(get_current_user)):
     """Crear una nueva evaluación oculta por defecto."""
     validar_fecha_hora(evaluacion.fecha, evaluacion.hora, evaluacion.hora_termino)
 
@@ -236,7 +237,7 @@ def habilitar_evaluacion(evaluacion: EvaluacionHabilitarCreate):
 
 
 @router.patch("/{evaluacion_id}/visibilidad", status_code=status.HTTP_200_OK)
-def cambiar_visibilidad_evaluacion(evaluacion_id: int, update: EvaluacionVisibilidadUpdate):
+def cambiar_visibilidad_evaluacion(evaluacion_id: int, update: EvaluacionVisibilidadUpdate, current_user: dict = Depends(get_current_user)):
     """Cambiar la visibilidad de una evaluación."""
     with get_db() as conn:
         cursor = conn.cursor()
@@ -383,7 +384,7 @@ def enviar_respuestas_evaluacion(submission: EvaluacionSubmitCreate):
 
 
 @router.get("/{evaluacion_id}/reporte-global", status_code=status.HTTP_200_OK)
-def obtener_reporte_global_evaluacion(evaluacion_id: int):
+def obtener_reporte_global_evaluacion(evaluacion_id: int, current_user: dict = Depends(get_current_user)):
     """Generar reporte global consolidado del curso para una evaluación."""
     with get_db() as conn:
         cursor = conn.cursor()
