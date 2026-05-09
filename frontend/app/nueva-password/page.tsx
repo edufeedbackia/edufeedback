@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useEffect } from "react"
+import { useState, useEffect, Suspense } from "react"
 import { useSearchParams } from "next/navigation"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -8,7 +8,7 @@ import { Label } from "@/components/ui/label"
 import { Header } from "@/components/header"
 import { config } from "@/lib/config"
 
-export default function NuevaPasswordPage() {
+function NuevaPasswordForm() {
   const searchParams = useSearchParams()
   const token = searchParams.get("token")
 
@@ -149,5 +149,13 @@ export default function NuevaPasswordPage() {
         </div>
       </footer>
     </div>
+  )
+}
+
+export default function NuevaPasswordPage() {
+  return (
+    <Suspense fallback={null}>
+      <NuevaPasswordForm />
+    </Suspense>
   )
 }
