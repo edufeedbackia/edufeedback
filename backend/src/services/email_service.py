@@ -106,6 +106,27 @@ def enviar_bienvenida(
         return {"success": False, "correo": correo, "error": str(e), "mensaje": "Error al enviar bienvenida"}
 
 
+def enviar_recuperacion_password(correo: str, token: str) -> dict:
+    try:
+        reset_url = f"{settings.FRONTEND_URL}/nueva-password?token={token}"
+        html = cargar_template("recuperar_password", {
+            "correo": correo,
+            "reset_url": reset_url
+        })
+        resultado = _enviar_email(
+            destinatario=correo,
+            asunto="Recuperación de Contraseña - Universidad de Valparaíso",
+            html_content=html
+        )
+        if resultado['success']:
+            return {"success": True, "correo": correo, "mensaje": "Email de recuperación enviado"}
+        else:
+            return {"success": False, "correo": correo, "error": resultado.get('error')}
+    except Exception as e:
+        logger.error(f"Error al enviar recuperación a {correo}: {str(e)}")
+        return {"success": False, "correo": correo, "error": str(e)}
+
+
 def enviar_invitaciones_masivas(
     invitaciones: List[dict],
     asignatura_nombre: str,

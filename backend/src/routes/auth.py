@@ -1,11 +1,11 @@
-from fastapi import APIRouter, HTTPException, status, Request, Depends
+from fastapi import APIRouter, HTTPException, status, Request, Depends, BackgroundTasks
 from slowapi import Limiter
 from slowapi.util import get_remote_address
 
 limiter = Limiter(key_func=get_remote_address)
-from ..models.schemas import LoginRequest, LoginResponse, RegistroConTokenRequest, RegistroConTokenResponse
+from ..models.schemas import LoginRequest, LoginResponse, RegistroConTokenRequest, RegistroConTokenResponse, SolicitarRecuperacionRequest, SolicitarRecuperacionResponse, ResetearPasswordRequest, ResetearPasswordResponse
 from ..config.database import get_db
-from ..services.email_service import enviar_bienvenida
+from ..services.email_service import enviar_bienvenida, enviar_recuperacion_password
 from ..utils.password import hash_password, verify_password, needs_upgrade
 from ..utils.jwt import create_token
 from datetime import datetime, timezone
@@ -202,3 +202,80 @@ def registro_con_token(registro: RegistroConTokenRequest):
         except Exception as e:
             conn.rollback()
             raise HTTPException(status_code=400, detail=f"Error al registrar: {str(e)}")
+
+
+@router.post("/solicitar-recuperacion", response_model=SolicitarRecuperacionResponse)
+@limiter.limit("5/minute")
+def solicitar_recuperacion(request: Request, datos: SolicitarRecuperacionRequest, background_tasks: BackgroundTasks):
+    """
+    Solicita recuperación de contraseña. Envía un email con token si el correo existe.
+    Por seguridad, siempre responde con éxito (no revela si el correo existe o no).
+    """
+    import uuid
+    with get_db() as conn:
+        cursor = conn.cursor()
+
+        cursor.execute("SELECT id FROM usuario WHERE email = %s", (datos.email.lower(),))
+        usuario = cursor.fetchone()
+
+        if usuario:
+            token = str(uuid.uuid4())
+            cursor.execute(
+                """INSERT INTO password_reset_tokens (email, token)
+                   VALUES (%s, %s)""",
+                (datos.email.lower(), token)
+            )
+            conn.commit()
+
+            background_tasks.add_task(
+                enviar_recuperacion_password,
+                correo=datos.email.lower(),
+                token=token
+            )
+
+    return SolicitarRecuperacionResponse(
+        success=True,
+        message="Si el correo está registrado, recibirás un enlace para restablecer tu contraseña."
+    )
+
+
+@router.post("/resetear-password", response_model=ResetearPasswordResponse)
+def resetear_password(datos: ResetearPasswordRequest):
+    """
+    Restablece la contraseña usando un token válido.
+    """
+    with get_db() as conn:
+        cursor = conn.cursor()
+
+        cursor.execute("""
+            SELECT id, email, usado, fecha_expiracion
+            FROM password_reset_tokens
+            WHERE token = %s
+        """, (datos.token,))
+        reset = cursor.fetchone()
+
+        if not reset:
+            raise HTTPException(status_code=400, detail="Token inválido o expirado")
+
+        if reset['usado']:
+            raise HTTPException(status_code=400, detail="Este enlace ya fue utilizado")
+
+        from datetime import datetime
+        if reset['fecha_expiracion'] < datetime.utcnow():
+            raise HTTPException(status_code=400, detail="Este enlace ha expirado. Solicita uno nuevo.")
+
+        nuevo_hash = hash_password(datos.nueva_password)
+        cursor.execute(
+            "UPDATE usuario SET password_hash = %s WHERE email = %s",
+            (nuevo_hash, reset['email'])
+        )
+        cursor.execute(
+            "UPDATE password_reset_tokens SET usado = TRUE WHERE id = %s",
+            (reset['id'],)
+        )
+        conn.commit()
+
+    return ResetearPasswordResponse(
+        success=True,
+        message="Contraseña actualizada exitosamente. Ya puedes iniciar sesión."
+    )

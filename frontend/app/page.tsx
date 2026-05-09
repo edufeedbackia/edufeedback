@@ -141,6 +141,15 @@ export default function LoginPage() {
                   {isLoading ? "Iniciando sesión..." : "Iniciar Sesión"}
                 </Button>
               </div>
+
+              <div className="text-center">
+                <a
+                  href="/recuperar-password"
+                  className="text-sm text-slate-500 hover:text-slate-700 underline underline-offset-4"
+                >
+                  ¿Olvidaste tu contraseña?
+                </a>
+              </div>
             </form>
           </div>
         </div>

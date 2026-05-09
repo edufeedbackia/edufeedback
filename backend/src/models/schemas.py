@@ -191,6 +191,22 @@ class RegistroConTokenResponse(BaseModel):
     alumno_id: Optional[int] = None
     asignatura_id: Optional[int] = None
 
+# Modelos de Recuperación de Contraseña
+class SolicitarRecuperacionRequest(BaseModel):
+    email: EmailStr
+
+class SolicitarRecuperacionResponse(BaseModel):
+    success: bool
+    message: str
+
+class ResetearPasswordRequest(BaseModel):
+    token: str
+    nueva_password: str = Field(..., min_length=6)
+
+class ResetearPasswordResponse(BaseModel):
+    success: bool
+    message: str
+
 class InvitacionesListResponse(BaseModel):
     """Lista de alumnos e invitaciones de una asignatura"""
     alumnos_registrados: list
