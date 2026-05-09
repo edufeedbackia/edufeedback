@@ -9,6 +9,18 @@ import { Loader2, UserPlus, Mail, Trash2, Copy, CheckCircle, Clock, Users } from
 import { useConfirmDialog } from "@/components/confirm-dialog"
 import { useToast } from "@/components/toast"
 
+function Checkbox({ checked, onChange, indeterminate = false }: { checked: boolean, onChange: () => void, indeterminate?: boolean }) {
+  return (
+    <input
+      type="checkbox"
+      checked={checked}
+      ref={el => { if (el) el.indeterminate = indeterminate }}
+      onChange={onChange}
+      className="w-4 h-4 rounded border-gray-300 text-blue-600 cursor-pointer"
+    />
+  )
+}
+
 interface Alumno {
   id: number
   nombre: string
@@ -37,6 +49,9 @@ export function GestionEstudiantes({ asignaturaId, asignaturaNombre }: GestionEs
   const [correosInvitar, setCorreosInvitar] = useState("")
   const [isInviting, setIsInviting] = useState(false)
   const [copiedToken, setCopiedToken] = useState<string | null>(null)
+  const [selectedAlumnos, setSelectedAlumnos] = useState<Set<number>>(new Set())
+  const [selectedInvitaciones, setSelectedInvitaciones] = useState<Set<number>>(new Set())
+  const [isDeletingBulk, setIsDeletingBulk] = useState(false)
   const { confirm, ConfirmDialogComponent } = useConfirmDialog()
   const { showToast } = useToast()
 
@@ -59,6 +74,86 @@ export function GestionEstudiantes({ asignaturaId, asignaturaNombre }: GestionEs
   useEffect(() => {
     cargarDatos()
   }, [asignaturaId])
+
+  // Helpers de selección — Alumnos
+  const toggleAlumno = (id: number) => {
+    setSelectedAlumnos(prev => {
+      const next = new Set(prev)
+      next.has(id) ? next.delete(id) : next.add(id)
+      return next
+    })
+  }
+  const toggleTodosAlumnos = () => {
+    setSelectedAlumnos(prev =>
+      prev.size === alumnos.length ? new Set() : new Set(alumnos.map(a => a.id))
+    )
+  }
+
+  // Helpers de selección — Invitaciones
+  const toggleInvitacion = (id: number) => {
+    setSelectedInvitaciones(prev => {
+      const next = new Set(prev)
+      next.has(id) ? next.delete(id) : next.add(id)
+      return next
+    })
+  }
+  const toggleTodasInvitaciones = () => {
+    setSelectedInvitaciones(prev =>
+      prev.size === invitaciones.length ? new Set() : new Set(invitaciones.map(i => i.id))
+    )
+  }
+
+  // Eliminación masiva — Alumnos
+  const handleEliminarSeleccionados = async () => {
+    const cantidad = selectedAlumnos.size
+    const confirmar = await confirm(
+      `¿Estás seguro que deseas eliminar ${cantidad} alumno${cantidad !== 1 ? "s" : ""} de esta asignatura?`,
+      { title: "Eliminar Alumnos", variant: "danger", confirmText: "Sí, eliminar", cancelText: "Cancelar" }
+    )
+    if (!confirmar) return
+
+    setIsDeletingBulk(true)
+    try {
+      await Promise.all(
+        [...selectedAlumnos].map(id =>
+          apiFetch(`/asignaturas/${asignaturaId}/alumnos/${id}`, { method: "DELETE" })
+        )
+      )
+      showToast(`${cantidad} alumno${cantidad !== 1 ? "s" : ""} eliminado${cantidad !== 1 ? "s" : ""} exitosamente`, "success")
+      setSelectedAlumnos(new Set())
+      cargarDatos()
+    } catch {
+      showToast("Error al eliminar alumnos", "error")
+    } finally {
+      setIsDeletingBulk(false)
+    }
+  }
+
+  // Eliminación masiva — Invitaciones
+  const handleCancelarSeleccionadas = async () => {
+    const cantidad = selectedInvitaciones.size
+    const confirmar = await confirm(
+      `¿Estás seguro que deseas cancelar ${cantidad} invitación${cantidad !== 1 ? "es" : ""}?`,
+      { title: "Cancelar Invitaciones", variant: "warning", confirmText: "Sí, cancelar", cancelText: "No" }
+    )
+    if (!confirmar) return
+
+    setIsDeletingBulk(true)
+    try {
+      await Promise.all(
+        [...selectedInvitaciones].map(id =>
+          apiFetch(`/invitaciones/${id}`, { method: "DELETE" })
+        )
+      )
+      showToast(`${cantidad} invitación${cantidad !== 1 ? "es" : ""} cancelada${cantidad !== 1 ? "s" : ""} exitosamente`, "success")
+      setSelectedInvitaciones(new Set())
+      cargarDatos()
+    } catch {
+      showToast("Error al cancelar invitaciones", "error")
+    } finally {
+      setIsDeletingBulk(false)
+    }
+  }
 
   const handleInvitar = async () => {
     if (!correosInvitar.trim()) {
@@ -228,8 +323,20 @@ export function GestionEstudiantes({ asignaturaId, asignaturaNombre }: GestionEs
 
       {/* Tabla de Alumnos Registrados */}
       <div className="bg-white rounded-lg border-2 border-blue-200 overflow-hidden">
-        <div className="bg-blue-50 px-6 py-3 border-b border-blue-200">
+        <div className="bg-blue-50 px-6 py-3 border-b border-blue-200 flex justify-between items-center">
           <h3 className="font-semibold text-slate-800">Alumnos Registrados</h3>
+          {selectedAlumnos.size > 0 && (
+            <Button
+              size="sm"
+              variant="ghost"
+              className="text-red-600 hover:text-red-700 hover:bg-red-50"
+              onClick={handleEliminarSeleccionados}
+              disabled={isDeletingBulk}
+            >
+              {isDeletingBulk ? <Loader2 className="w-4 h-4 mr-1 animate-spin" /> : <Trash2 className="w-4 h-4 mr-1" />}
+              Eliminar {selectedAlumnos.size} seleccionado{selectedAlumnos.size !== 1 ? "s" : ""}
+            </Button>
+          )}
         </div>
         <div className="overflow-x-auto">
           {alumnos.length === 0 ? (
@@ -240,6 +347,13 @@ export function GestionEstudiantes({ asignaturaId, asignaturaNombre }: GestionEs
             <table className="w-full">
               <thead className="bg-gray-50">
                 <tr>
+                  <th className="px-4 py-3 w-10">
+                    <Checkbox
+                      checked={selectedAlumnos.size === alumnos.length}
+                      indeterminate={selectedAlumnos.size > 0 && selectedAlumnos.size < alumnos.length}
+                      onChange={toggleTodosAlumnos}
+                    />
+                  </th>
                   <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Nombre</th>
                   <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Correo</th>
                   <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase">Acciones</th>
@@ -247,7 +361,13 @@ export function GestionEstudiantes({ asignaturaId, asignaturaNombre }: GestionEs
               </thead>
               <tbody className="divide-y divide-gray-200">
                 {alumnos.map((alumno) => (
-                  <tr key={alumno.id} className="hover:bg-gray-50">
+                  <tr key={alumno.id} className={`hover:bg-gray-50 ${selectedAlumnos.has(alumno.id) ? "bg-blue-50" : ""}`}>
+                    <td className="px-4 py-4 w-10">
+                      <Checkbox
+                        checked={selectedAlumnos.has(alumno.id)}
+                        onChange={() => toggleAlumno(alumno.id)}
+                      />
+                    </td>
                     <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
                       {alumno.nombre}
                     </td>
@@ -273,13 +393,32 @@ export function GestionEstudiantes({ asignaturaId, asignaturaNombre }: GestionEs
       {/* Tabla de Invitaciones Pendientes */}
       {invitaciones.length > 0 && (
         <div className="bg-white rounded-lg border-2 border-orange-200 overflow-hidden">
-          <div className="bg-orange-50 px-6 py-3 border-b border-orange-200">
+          <div className="bg-orange-50 px-6 py-3 border-b border-orange-200 flex justify-between items-center">
             <h3 className="font-semibold text-slate-800">Invitaciones Pendientes</h3>
+            {selectedInvitaciones.size > 0 && (
+              <Button
+                size="sm"
+                variant="ghost"
+                className="text-red-600 hover:text-red-700 hover:bg-red-50"
+                onClick={handleCancelarSeleccionadas}
+                disabled={isDeletingBulk}
+              >
+                {isDeletingBulk ? <Loader2 className="w-4 h-4 mr-1 animate-spin" /> : <Trash2 className="w-4 h-4 mr-1" />}
+                Cancelar {selectedInvitaciones.size} seleccionada{selectedInvitaciones.size !== 1 ? "s" : ""}
+              </Button>
+            )}
           </div>
           <div className="overflow-x-auto">
             <table className="w-full">
               <thead className="bg-gray-50">
                 <tr>
+                  <th className="px-4 py-3 w-10">
+                    <Checkbox
+                      checked={selectedInvitaciones.size === invitaciones.length}
+                      indeterminate={selectedInvitaciones.size > 0 && selectedInvitaciones.size < invitaciones.length}
+                      onChange={toggleTodasInvitaciones}
+                    />
+                  </th>
                   <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Correo</th>
                   <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Fecha Invitación</th>
                   <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Link de Registro</th>
@@ -288,7 +427,13 @@ export function GestionEstudiantes({ asignaturaId, asignaturaNombre }: GestionEs
               </thead>
               <tbody className="divide-y divide-gray-200">
                 {invitaciones.map((invitacion) => (
-                  <tr key={invitacion.id} className="hover:bg-gray-50">
+                  <tr key={invitacion.id} className={`hover:bg-gray-50 ${selectedInvitaciones.has(invitacion.id) ? "bg-orange-50" : ""}`}>
+                    <td className="px-4 py-4 w-10">
+                      <Checkbox
+                        checked={selectedInvitaciones.has(invitacion.id)}
+                        onChange={() => toggleInvitacion(invitacion.id)}
+                      />
+                    </td>
                     <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
                       {invitacion.correo}
                     </td>
