@@ -1,29 +1,13 @@
 """
-Servicio para envío de correos electrónicos usando Gmail API.
+Servicio para envío de correos electrónicos via n8n webhook.
 """
-import base64
 import logging
-from email.mime.multipart import MIMEMultipart
-from email.mime.text import MIMEText
+import httpx
 from typing import List, Dict
 from pathlib import Path
-from google.oauth2.credentials import Credentials
-from googleapiclient.discovery import build
 from ..config import settings
 
 logger = logging.getLogger(__name__)
-
-
-def _get_gmail_service():
-    creds = Credentials(
-        token=None,
-        refresh_token=settings.GOOGLE_OAUTH_REFRESH_TOKEN,
-        client_id=settings.GOOGLE_OAUTH_CLIENT_ID,
-        client_secret=settings.GOOGLE_OAUTH_CLIENT_SECRET,
-        token_uri="https://oauth2.googleapis.com/token",
-        scopes=["https://www.googleapis.com/auth/gmail.send"]
-    )
-    return build("gmail", "v1", credentials=creds)
 
 
 def cargar_template(nombre_template: str, variables: dict) -> str:
@@ -48,23 +32,20 @@ def _enviar_email(
     asunto: str,
     html_content: str,
 ) -> dict:
-    if not settings.GOOGLE_OAUTH_CLIENT_ID or not settings.GOOGLE_OAUTH_REFRESH_TOKEN:
-        logger.error("Gmail API no está configurado")
-        return {"success": False, "error": "Gmail API no está configurado"}
-
     try:
-        msg = MIMEMultipart("alternative")
-        msg["Subject"] = asunto
-        msg["From"] = f"{settings.EMAIL_FROM_NAME} <{settings.GMAIL_FROM}>"
-        msg["To"] = destinatario
-        msg.attach(MIMEText(html_content, "html", "utf-8"))
+        with httpx.Client(timeout=30.0) as client:
+            response = client.post(
+                settings.N8N_EMAIL_WEBHOOK_URL,
+                json={
+                    "to": destinatario,
+                    "subject": asunto,
+                    "html": html_content
+                }
+            )
+            response.raise_for_status()
 
-        raw = base64.urlsafe_b64encode(msg.as_bytes()).decode()
-        service = _get_gmail_service()
-        result = service.users().messages().send(userId="me", body={"raw": raw}).execute()
-
-        logger.info(f"✓ Email enviado a {destinatario} - ID: {result.get('id')}")
-        return {"success": True, "email_id": result.get("id")}
+        logger.info(f"✓ Email enviado a {destinatario}")
+        return {"success": True}
 
     except Exception as e:
         logger.error(f"✗ Error al enviar email a {destinatario}: {str(e)}")
@@ -91,7 +72,7 @@ def enviar_invitacion_asignatura(
             html_content=html
         )
         if resultado['success']:
-            return {"success": True, "correo": correo, "email_id": resultado.get('email_id'), "mensaje": "Invitación enviada exitosamente"}
+            return {"success": True, "correo": correo, "mensaje": "Invitación enviada exitosamente"}
         else:
             return {"success": False, "correo": correo, "error": resultado.get('error'), "mensaje": "Error al enviar invitación"}
     except Exception as e:
@@ -117,7 +98,7 @@ def enviar_bienvenida(
             html_content=html
         )
         if resultado['success']:
-            return {"success": True, "correo": correo, "email_id": resultado.get('email_id'), "mensaje": "Correo de bienvenida enviado"}
+            return {"success": True, "correo": correo, "mensaje": "Correo de bienvenida enviado"}
         else:
             return {"success": False, "correo": correo, "error": resultado.get('error'), "mensaje": "Error al enviar bienvenida"}
     except Exception as e:
@@ -202,7 +183,7 @@ def enviar_resultados_evaluacion(
             html_content=html_content
         )
         if resultado['success']:
-            return {"success": True, "correo": correo, "email_id": resultado.get('email_id'), "mensaje": "Resultados enviados exitosamente"}
+            return {"success": True, "correo": correo, "mensaje": "Resultados enviados exitosamente"}
         else:
             return {"success": False, "correo": correo, "error": resultado.get('error'), "mensaje": "Error al enviar resultados"}
     except Exception as e:

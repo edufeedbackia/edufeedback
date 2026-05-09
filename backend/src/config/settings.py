@@ -34,6 +34,7 @@ GOOGLE_OAUTH_REFRESH_TOKEN = os.getenv("GOOGLE_OAUTH_REFRESH_TOKEN")
 
 # n8n Configuration
 N8N_WEBHOOK_URL = os.getenv("N8N_WEBHOOK_URL")
+N8N_EMAIL_WEBHOOK_URL = os.getenv("N8N_EMAIL_WEBHOOK_URL", "https://monocorp.app.n8n.cloud/webhook/enviar-email")
 
 # JWT Configuration
 SECRET_KEY = os.getenv("SECRET_KEY", "dev-secret-key-change-in-production")
