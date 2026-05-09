@@ -192,12 +192,12 @@ def listar_evaluaciones(_=Depends(require_admin)):
             SELECT e.id, e.nombre, e.fecha, e.hora, e.hora_termino, e.visible,
                    a.nombre AS asignatura_nombre, a.id AS asignatura_id,
                    p.nombre AS profesor_nombre,
-                   COUNT(DISTINCT n.alumno_id) AS total_respuestas
+                   COUNT(DISTINCT ae.alumno_id) AS total_respuestas
             FROM evaluacion e
             INNER JOIN asignatura a ON e.asignatura_id = a.id
             LEFT JOIN profesor_asignatura pa ON a.id = pa.asignatura_id
             LEFT JOIN profesor p ON pa.profesor_id = p.id
-            LEFT JOIN nota n ON e.id = n.evaluacion_id
+            LEFT JOIN alumno_evaluacion ae ON e.id = ae.evaluacion_id
             GROUP BY e.id, e.nombre, e.fecha, e.hora, e.hora_termino, e.visible,
                      a.nombre, a.id, p.nombre
             ORDER BY e.fecha DESC, e.hora DESC
