@@ -3,7 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.util import get_remote_address
 from slowapi.errors import RateLimitExceeded
-from .routes import usuarios, profesores, alumnos, asignaturas, evaluaciones, auth, n8n_proxy, invitaciones, archivos
+from .routes import usuarios, profesores, alumnos, asignaturas, evaluaciones, auth, n8n_proxy, invitaciones, archivos, admin
 from .config import settings
 
 limiter = Limiter(key_func=get_remote_address)
@@ -38,6 +38,7 @@ app.include_router(evaluaciones.router)
 app.include_router(n8n_proxy.router)
 app.include_router(invitaciones.router)
 app.include_router(archivos.router)
+app.include_router(admin.router)
 
 @app.get("/")
 def root():
