@@ -1,3 +1,4 @@
+import uuid
 from fastapi import APIRouter, HTTPException, status, Request, Depends, BackgroundTasks
 from slowapi import Limiter
 from slowapi.util import get_remote_address
@@ -211,7 +212,6 @@ def solicitar_recuperacion(request: Request, datos: SolicitarRecuperacionRequest
     Solicita recuperación de contraseña. Envía un email con token si el correo existe.
     Por seguridad, siempre responde con éxito (no revela si el correo existe o no).
     """
-    import uuid
     with get_db() as conn:
         cursor = conn.cursor()
 
@@ -260,7 +260,6 @@ def resetear_password(datos: ResetearPasswordRequest):
         if reset['usado']:
             raise HTTPException(status_code=400, detail="Este enlace ya fue utilizado")
 
-        from datetime import datetime
         if reset['fecha_expiracion'] < datetime.utcnow():
             raise HTTPException(status_code=400, detail="Este enlace ha expirado. Solicita uno nuevo.")
 
