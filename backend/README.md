@@ -1,184 +1,127 @@
 # Backend - Sistema de Gestión Académica
 
-API FastAPI para gestión de usuarios, profesores, alumnos, asignaturas y evaluaciones.
+API FastAPI para gestión de usuarios, profesores, alumnos, asignaturas y evaluaciones, con corrección asistida por OpenAI, archivos en Google Drive, indexación en Pinecone y un chatbot por asignatura vía n8n.
 
-## 🚀 Inicio Rápido
+## Inicio rápido
 
-### Requisitos Previos
-- Python 3.8 o superior
-- PostgreSQL (puerto 5433)
-- pip (gestor de paquetes de Python)
+### Requisitos
+- Python 3.11 (ver `runtime.txt`)
+- PostgreSQL
 
 ### Instalación
 
-1. **Instalar dependencias**:
 ```bash
 pip3 install -r requirements.txt
 ```
 
-2. **Configurar variables de entorno**:
-   - Asegúrate de que el archivo `.env` existe en la raíz del backend
-   - Verifica que la configuración de base de datos sea correcta
+Luego crea `backend/.env` con las variables de la sección [Variables de entorno](#variables-de-entorno).
 
 ### Ejecución
 
-#### Opción 1: Script mejorado (Recomendado)
-```bash
-python3 start.py
-```
-
-Este script:
-- ✅ Detecta automáticamente si el puerto está en uso
-- ✅ Encuentra un puerto alternativo si es necesario
-- ✅ Muestra información útil de inicio
-- ✅ Activa modo reload para desarrollo
-
-#### Opción 2: Script tradicional
 ```bash
 python3 main.py
 ```
 
-#### Opción 3: Especificar puerto personalizado
+El servidor corre en modo reload en el puerto 8000. `HOST` y `PORT` se leen del entorno, no del `.env`:
+
 ```bash
-PORT=9000 python3 start.py
+PORT=9000 python3 main.py
 ```
 
-### Problemas Comunes
+### URLs
+- **API**: http://localhost:8000
+- **Swagger**: http://localhost:8000/docs
+- **ReDoc**: http://localhost:8000/redoc
+- **Health check**: http://localhost:8000/health
 
-#### ❌ Error: "Address already in use"
-**Solución**: Usa `python3 start.py` que encontrará un puerto disponible automáticamente.
-
-O mata el proceso que está usando el puerto:
-```bash
-# Ver qué proceso usa el puerto 8000
-lsof -i :8000
-
-# Matar el proceso (reemplaza PID con el número del proceso)
-kill -9 PID
-```
-
-#### ❌ Error: "command not found: python"
-**Solución**: En macOS usa `python3` en lugar de `python`:
-```bash
-python3 start.py
-```
-
-#### ❌ Error de conexión a base de datos
-**Solución**:
-1. Asegúrate de que PostgreSQL esté corriendo
-2. Verifica que el puerto en `.env` coincida con tu instalación (5433 o 5432)
-3. Comprueba que la base de datos `valparaiso_db` existe
-
-### URLs Útiles
-
-Una vez iniciado el servidor:
-- **API Base**: http://localhost:8000
-- **Documentación Interactiva (Swagger)**: http://localhost:8000/docs
-- **Documentación Alternativa (ReDoc)**: http://localhost:8000/redoc
-- **Health Check**: http://localhost:8000/health
-
-## 📁 Estructura del Proyecto
+## Estructura
 
 ```
 backend/
 ├── src/
-│   ├── config/          # Configuración (DB, settings)
-│   ├── models/          # Modelos y esquemas Pydantic
+│   ├── config/          # Conexión a la base de datos y settings
+│   ├── models/          # Esquemas Pydantic
 │   ├── routes/          # Endpoints de la API
-│   ├── services/        # Lógica de negocio
-│   └── main.py          # Aplicación FastAPI principal
-├── migrations/          # Scripts de migración
-├── main.py              # Script de inicio tradicional
-├── start.py             # Script de inicio mejorado
-├── requirements.txt     # Dependencias
-└── .env                 # Variables de entorno
+│   ├── services/        # Email, evaluaciones, invitaciones, Drive, OpenAI y Pinecone
+│   ├── templates/       # Plantillas HTML de los correos
+│   ├── utils/           # JWT y hash de contraseñas
+│   ├── main.py          # Aplicación FastAPI
+│   └── re_evaluar.py    # Vuelve a corregir evaluaciones ya rendidas
+├── migrations/          # Migraciones SQL
+├── create_admin.py      # Crea el usuario administrador
+├── regenerar_refresh_token.py  # Renueva el refresh token de Google Drive
+├── main.py              # Punto de entrada
+├── railway.json         # Configuración de despliegue en Railway
+└── requirements.txt
 ```
 
-## Endpoints principales
+## Variables de entorno
 
-### Usuarios
-- `POST /usuarios/` - Crear usuario
-- `GET /usuarios/` - Listar usuarios
-- `GET /usuarios/{id}` - Obtener usuario
-- `DELETE /usuarios/{id}` - Eliminar usuario
+| Variable | Uso |
+|---|---|
+| `DATABASE_URL` | Conexión a PostgreSQL |
+| `SECRET_KEY` | Firma de los JWT. Definirla siempre en producción |
+| `FRONTEND_URL` | Origen permitido por CORS (default: `http://localhost:3000`) |
+| `OPENAI_API_KEY` | Corrección de evaluaciones y embeddings |
+| `GOOGLE_OAUTH_CLIENT_ID` | Google Drive |
+| `GOOGLE_OAUTH_CLIENT_SECRET` | Google Drive |
+| `GOOGLE_OAUTH_REFRESH_TOKEN` | Google Drive |
+| `GOOGLE_DRIVE_ROOT_FOLDER_ID` | Carpeta raíz de Drive |
+| `PINECONE_API_KEY` | Índice vectorial |
+| `PINECONE_INDEX_NAME` | Nombre del índice (default: `demo`) |
+| `N8N_WEBHOOK_URL` | Webhook del chatbot |
+| `N8N_EMAIL_WEBHOOK_URL` | Webhook que envía los correos |
 
-### Profesores
-- `POST /profesores/` - Crear profesor
-- `GET /profesores/` - Listar profesores
-- `GET /profesores/{id}` - Obtener profesor
-- `PUT /profesores/{id}` - Actualizar profesor
-- `DELETE /profesores/{id}` - Eliminar profesor
-- `GET /profesores/{id}/asignaturas` - Asignaturas del profesor
+Los correos se envían a través de n8n. SendGrid, Resend y Gmail ya no se usan, por lo que `CONFIGURAR_SENDGRID.md` y las variables `SENDGRID_*` de `.env.example` quedaron obsoletas.
 
-### Alumnos
-- `POST /alumnos/` - Crear alumno
-- `GET /alumnos/` - Listar alumnos
-- `GET /alumnos/{id}` - Obtener alumno
-- `PUT /alumnos/{id}` - Actualizar alumno
-- `DELETE /alumnos/{id}` - Eliminar alumno
-- `GET /alumnos/{id}/asignaturas` - Asignaturas del alumno
-- `GET /alumnos/{id}/notas` - Notas del alumno
+### Error `invalid_grant` en Google Drive
 
-### Asignaturas
-- `POST /asignaturas/` - Crear asignatura
-- `GET /asignaturas/` - Listar asignaturas
-- `GET /asignaturas/{id}` - Obtener asignatura
-- `PUT /asignaturas/{id}` - Actualizar asignatura
-- `DELETE /asignaturas/{id}` - Eliminar asignatura
-- `POST /asignaturas/{id}/profesores` - Asignar profesor
-- `POST /asignaturas/{id}/alumnos` - Matricular alumno
-- `GET /asignaturas/{id}/alumnos` - Listar alumnos
-- `GET /asignaturas/{id}/profesores` - Listar profesores
+El refresh token venció o fue revocado. Para generar uno nuevo:
 
-### Evaluaciones
-- `POST /evaluaciones/` - Crear evaluación
-- `GET /evaluaciones/` - Listar evaluaciones
-- `GET /evaluaciones/{id}` - Obtener evaluación
-- `PUT /evaluaciones/{id}` - Actualizar evaluación
-- `DELETE /evaluaciones/{id}` - Eliminar evaluación
-- `POST /evaluaciones/{id}/notas` - Registrar nota
-- `PUT /evaluaciones/{id}/notas/{alumno_id}` - Actualizar nota
-- `GET /evaluaciones/{id}/notas` - Listar notas
+```bash
+python3 regenerar_refresh_token.py
+```
 
-## 🔧 Desarrollo
+Abre el navegador, pide iniciar sesión con la cuenta dueña de la carpeta de Drive e imprime el nuevo valor de `GOOGLE_OAUTH_REFRESH_TOKEN`.
 
-### Modo Reload
-Ambos scripts (`start.py` y `main.py`) ejecutan el servidor en modo reload, lo que significa que los cambios en el código se aplicarán automáticamente sin necesidad de reiniciar el servidor.
+## Autenticación
 
-### Variables de Entorno
+`POST /auth/login` devuelve un JWT (HS256, válido por 24 horas) que se envía en cada request:
 
-Principales variables en `.env`:
-- `DATABASE_URL`: Conexión a PostgreSQL
-- `OPENAI_API_KEY`: API key de OpenAI
-- `RESEND_API_KEY`: API key para envío de emails
-- `HOST`: Host del servidor (default: 0.0.0.0)
-- `PORT`: Puerto del servidor (default: 8000)
-- `FRONTEND_URL`: URL del frontend para CORS
+```
+Authorization: Bearer <token>
+```
 
-## 📚 Documentación de la API
+Las rutas de `/admin` exigen además el rol `admin`. En Swagger, los endpoints que requieren token aparecen con un candado.
 
-FastAPI genera documentación automática:
-- Visita `/docs` para una interfaz interactiva (Swagger UI)
-- Visita `/redoc` para documentación alternativa
+## Endpoints
 
-## 🔐 Autenticación
+El detalle completo está en `/docs`.
 
-La API utiliza autenticación basada en sesión. Ver endpoints en `/auth`.
+| Prefijo | Contenido |
+|---|---|
+| `/auth` | Login, registro con token de invitación y recuperación de contraseña |
+| `/usuarios` | Gestión de usuarios |
+| `/profesores` | Gestión de profesores y sus asignaturas |
+| `/alumnos` | Gestión de alumnos, notas, evaluaciones pendientes y reportes disponibles |
+| `/asignaturas` | Gestión de asignaturas, profesores asignados y matrícula |
+| `/evaluaciones` | Gestión, visibilidad, envío de respuestas, notas y reportes |
+| `/invitaciones` | Envío, reenvío, cancelación y validación de invitaciones |
+| `/archivos` | Subida, descarga y eliminación de archivos en Drive |
+| `/n8n` | Proxy del chatbot |
+| `/admin` | Panel de administración |
 
 ## Base de datos
 
-La aplicación utiliza PostgreSQL con las siguientes tablas:
-- `usuario` - Autenticación y roles
-- `profesor` - Información de profesores
-- `alumno` - Información de alumnos
-- `asignatura` - Catálogo de asignaturas
-- `evaluacion` - Evaluaciones por asignatura
-- `profesor_asignatura` - Relación N-M profesores-asignaturas
-- `alumno_asignatura` - Relación N-M alumnos-asignaturas (matrícula)
-- `alumno_evaluacion` - Notas de alumnos en evaluaciones
+PostgreSQL, con estas tablas:
+- `usuario`: autenticación y roles
+- `profesor`, `alumno`: datos de cada persona
+- `asignatura`: catálogo de asignaturas
+- `profesor_asignatura`, `alumno_asignatura`: asignación y matrícula
+- `evaluacion`, `alumno_evaluacion`: evaluaciones, respuestas y notas
+- `reporte_visualizaciones`: reportes vistos por los alumnos
+- `invitaciones_pendientes`: invitaciones a asignaturas
+- `password_reset_tokens`: recuperación de contraseña
+- `archivo_contenido`: archivos de las asignaturas
 
-## 📝 Notas Adicionales
-
-- Para producción, modifica la configuración de CORS en `src/main.py`
-- Los logs del servidor se muestran en la consola
-- El modo reload puede consumir más recursos en proyectos grandes
+`schema.sql` está vacío y `migrations/` solo contiene cambios incrementales, así que el repositorio no permite recrear la base desde cero. Para eso se necesita un respaldo de una base existente.
